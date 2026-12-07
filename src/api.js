@@ -2,7 +2,7 @@
 // Kullanıcı adı + şifre burada doğrulanır, yetkiler burada kontrol edilir.
 // Veritabanı wrangler.jsonc'deki DB bağlantısıdır; ilk yayında Cloudflare kendiliğinden oluşturur.
 
-const YAZAR = { yapim: ['gider','personel','puantaj','cari','odeme','butce'], reji: ['gider'], plato: ['personel','puantaj'], muhasebe: ['cari','odeme'] };
+const YAZAR = { yapim: ['gider','personel','puantaj','cari','odeme','butce'], reji: ['gider'], plato: ['personel','puantaj'], muhasebe: ['cari','odeme','butce'] };
 const FROL = ['yapim','reji','plato','muhasebe'];
 const ITER = 100000; // Cloudflare Workers PBKDF2 üst sınırı
 
@@ -136,8 +136,10 @@ export async function handle(request, env) {
 
       case 'uye_ata':
         await needAdmin();
-        if (!FROL.includes(inp.rol)) throw new Hata('Geçersiz başlık.');
-        await run('INSERT INTO uyeler (film_id, user_id, rol) VALUES (?,?,?) ON CONFLICT(film_id, user_id) DO UPDATE SET rol=excluded.rol', inp.film || '', inp.user || '', inp.rol);
+        const parts = [...new Set(String(inp.rol || '').split(',').filter(Boolean))];
+        if (!parts.length || parts.some((x) => !FROL.includes(x))) throw new Hata('Geçersiz platform.');
+        const rolStr = parts.includes('yapim') ? 'yapim' : FROL.filter((x) => parts.includes(x)).join(',');
+        await run('INSERT INTO uyeler (film_id, user_id, rol) VALUES (?,?,?) ON CONFLICT(film_id, user_id) DO UPDATE SET rol=excluded.rol', inp.film || '', inp.user || '', rolStr);
         return json({ ok: true });
 
       case 'uye_cikar':
@@ -154,7 +156,7 @@ export async function handle(request, env) {
 
       case 'kayit_ekle': {
         const m = await need(), f = String(inp.film || ''), t = String(inp.tur || ''), r = await filmRol(m, f);
-        if (!r || !(YAZAR[r] || []).includes(t)) throw new Hata('Bu başlığa yazma yetkin yok.', 403);
+        if (!r || !String(r).split(',').some((x) => (YAZAR[x] || []).includes(t))) throw new Hata('Bu platforma yazma yetkin yok.', 403);
         await run('INSERT INTO kayitlar (id, film_id, tur, sahip, sahip_ad, rol, veri, created_at) VALUES (?,?,?,?,?,?,?,?)', uid(), f, t, m.id, m.ad, r, JSON.stringify(inp.veri || {}), now());
         return json({ ok: true });
       }

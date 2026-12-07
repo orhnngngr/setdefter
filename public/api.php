@@ -33,7 +33,7 @@ try {
   ");
 } catch (Throwable $e) { fail('Veritabanı açılamadı. data klasörüne yazma izni verin.', 500); }
 
-const YAZAR = ['yapim' => ['gider','personel','puantaj','cari','odeme','butce'], 'reji' => ['gider'], 'plato' => ['personel','puantaj'], 'muhasebe' => ['cari','odeme']];
+const YAZAR = ['yapim' => ['gider','personel','puantaj','cari','odeme','butce'], 'reji' => ['gider'], 'plato' => ['personel','puantaj'], 'muhasebe' => ['cari','odeme','butce']];
 const FROL = ['yapim','reji','plato','muhasebe'];
 const TURLER = ['gider','personel','puantaj','cari','odeme','butce'];
 
@@ -93,8 +93,10 @@ switch ($a) {
     needAdmin(); out($q('SELECT film_id, user_id, rol FROM uyeler WHERE film_id=?', [$in['film'] ?? ''])->fetchAll());
 
   case 'uye_ata':
-    needAdmin(); if (!in_array($in['rol'] ?? '', FROL, true)) fail('Geçersiz başlık.');
-    $q('INSERT INTO uyeler (film_id, user_id, rol) VALUES (?,?,?) ON CONFLICT(film_id, user_id) DO UPDATE SET rol=excluded.rol', [$in['film'] ?? '', $in['user'] ?? '', $in['rol']]);
+    needAdmin(); $parts = array_values(array_unique(array_filter(explode(',', (string)($in['rol'] ?? '')))));
+    if (!$parts || array_diff($parts, FROL)) fail('Geçersiz platform.');
+    $rol = in_array('yapim', $parts, true) ? 'yapim' : implode(',', array_values(array_intersect(FROL, $parts)));
+    $q('INSERT INTO uyeler (film_id, user_id, rol) VALUES (?,?,?) ON CONFLICT(film_id, user_id) DO UPDATE SET rol=excluded.rol', [$in['film'] ?? '', $in['user'] ?? '', $rol]);
     out(['ok' => true]);
 
   case 'uye_cikar':
@@ -109,7 +111,8 @@ switch ($a) {
 
   case 'kayit_ekle':
     $m = need(); $f = (string)($in['film'] ?? ''); $t = (string)($in['tur'] ?? ''); $r = filmRol($m, $f);
-    if (!$r || !in_array($t, YAZAR[$r] ?? [], true)) fail('Bu başlığa yazma yetkin yok.', 403);
+    $ok = false; foreach (explode(',', (string)$r) as $x) { if (in_array($t, YAZAR[$x] ?? [], true)) $ok = true; }
+    if (!$r || !$ok) fail('Bu platforma yazma yetkin yok.', 403);
     $q('INSERT INTO kayitlar (id, film_id, tur, sahip, sahip_ad, rol, veri, created_at) VALUES (?,?,?,?,?,?,?,?)',
        [uid(), $f, $t, $m['id'], $m['ad'], $r, json_encode($in['veri'] ?? [], JSON_UNESCAPED_UNICODE), now()]);
     out(['ok' => true]);

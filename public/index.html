@@ -117,6 +117,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .film .ft{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .back{display:inline-flex;align-items:center;gap:6px;color:#b9b5ad;text-decoration:none;font-size:14px;min-height:40px}
 .fname{font-family:"Barlow Condensed";font-weight:700;font-size:20px;color:#f4f2ee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plats{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}.plat{display:grid;gap:6px;text-decoration:none;color:inherit;padding:22px}.plat:hover{border-color:var(--rec)}.plat h2{font-size:34px}.plat p{margin:0;color:var(--mute);font-size:15px}.pi{font-size:28px;width:52px;height:52px;border-radius:14px;background:var(--con);display:grid;place-items:center;margin-bottom:6px}
 .fbar{display:flex;align-items:center;gap:10px;flex:1 0 100%}.tabs{flex-wrap:wrap}.tabs>div:last-child{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:1 0 100%}.tabs a.back{padding:0;border:0;font-size:14px}
 </style>
 <script src="config.js"></script>
@@ -124,9 +125,16 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 (async()=>{
 /* ================= sabitler ================= */
 const CFG=window.SD_CONFIG||{};
-const FROL={yapim:'Yapımcı',reji:'Set / Reji',plato:'Sanat / Plato',muhasebe:'Muhasebe'};
+const FROL={yapim:'Yapımcı',reji:'Giderler',plato:'İK Personel',muhasebe:'Plato Maliyet'};
+const rolAd=r=>String(r||'').split(',').map(x=>FROL[x]||x).join(' + ');
+const PL={
+ gider:{k:'gider',yol:'/giderler',ad:'Giderler',rol:'reji',ikon:'₺',desc:'Fiş, fatura, avans. Bölüm ve masraf kalemine göre.',tabs:[['gider','Giderler']]},
+ ik:{k:'ik',yol:'/ik-personel',ad:'İK Personel',rol:'plato',ikon:'👥',desc:'Plato personeli, giriş-çıkış, sözleşme, haftalık mesai ve FM.',tabs:[['ekip','Personel & puantaj']]},
+ maliyet:{k:'maliyet',yol:'/plato-maliyet',ad:'Plato Maliyet',rol:'muhasebe',ikon:'▦',desc:'Bütçe kalemleri, öngörülen-gerçekleşen, cariler ve ödemeler.',tabs:[['butce','Bütçe'],['cari','Cariler & Ödemeler']]}};
+const hasR=(f,r)=>f.rol==='yapim'||String(f.rol||'').split(',').includes(r);
+const yazar=(r,t)=>String(r||'').split(',').some(x=>(YAZAR[x]||[]).includes(t));
 const GROL={yapim:'Admin',uye:'Ekip üyesi',beklemede:'Onay bekliyor'};
-const YAZAR={yapim:['gider','personel','puantaj','cari','odeme','butce'],reji:['gider'],plato:['personel','puantaj'],muhasebe:['cari','odeme']};
+const YAZAR={yapim:['gider','personel','puantaj','cari','odeme','butce'],reji:['gider'],plato:['personel','puantaj'],muhasebe:['cari','odeme','butce']};
 const BASLIK=[
  {k:'ozet',ad:'Özet',roller:['yapim']},
  {k:'gider',ad:'Giderler',roller:['reji','yapim']},
@@ -193,7 +201,7 @@ function Demo(){const K='setdefter-demo';let D;try{D=JSON.parse(localStorage.get
   async setMember(f,u,rol){needY();const m=D.members.find(m=>m.film_id===f&&m.user_id===u);if(m)m.rol=rol;else D.members.push({film_id:f,user_id:u,rol});const x=D.users.find(x=>x.id===u);if(x&&x.rol==='beklemede')x.rol='uye';save()},
   async removeMember(f,u){needY();D.members=D.members.filter(m=>!(m.film_id===f&&m.user_id===u));save()},
   async list(f){const r=frol(f),m=me();if(!r)return[];return D.recs.filter(x=>x.film_id===f&&(r==='yapim'||x.sahip===m.id)).sort((a,b)=>b.created_at.localeCompare(a.created_at))},
-  async add(f,tur,veri){const r=frol(f),m=me();if(!r||!YAZAR[r].includes(tur))throw new Error('Bu başlığa yazma yetkin yok');D.recs.push({id:uid(),film_id:f,tur,sahip:m.id,sahip_ad:m.ad,rol:r,veri,created_at:now()});save()},
+  async add(f,tur,veri){const r=frol(f),m=me();if(!r||!yazar(r,tur))throw new Error('Bu başlığa yazma yetkin yok');D.recs.push({id:uid(),film_id:f,tur,sahip:m.id,sahip_ad:m.ad,rol:r,veri,created_at:now()});save()},
   async update(id,veri){const m=me(),x=D.recs.find(r=>r.id===id);if(!x||(x.sahip!==m.id&&frol(x.film_id)!=='yapim'))throw new Error('Yetki yok');x.veri=veri;x.updated_at=now();save()},
   async remove(id){const m=me();D.recs=D.recs.filter(r=>!(r.id===id&&(r.sahip===m.id||frol(r.film_id)==='yapim')));save()},
   async users(){return D.users.map(({pw,...u})=>u)},
@@ -254,14 +262,14 @@ if(!VIEW)$('#demo').hidden=DB.mode!=='demo';
 /* ================= durum ================= */
 const S={me:null,films:[],film:null,R:[],users:[],members:[],opts:[],view:'',f:{}};
 const by=t=>S.R.filter(r=>r.tur===t);
-const canW=t=>!VIEW&&S.film&&YAZAR[S.film.rol]?.includes(t);
+const canW=t=>!VIEW&&S.film&&yazar(S.film.rol,t);
 const isY=()=>S.film&&S.film.rol==='yapim';
 const gY=()=>S.me&&S.me.rol==='yapim';
 const M=()=>$('#main');
 
 /* ================= giriş ================= */
 async function loginView(msg){$('#tabs').innerHTML='';$('#who').innerHTML='';$('#fab').hidden=true;
- if(DB.mode==='sunucu'||DB.mode==='demo'){M().innerHTML='<div class="card empty"><h2>Yükleniyor…</h2></div>';let ns=false;try{ns=await DB.needsSetup()}catch(e){}return ns?setupView():ghLogin(msg)}
+ if(DB.mode==='sunucu'||DB.mode==='demo'){M().innerHTML='<div class="card empty"><h2>Yükleniyor…</h2></div>';let ns=false;try{ns=await DB.needsSetup()}catch(e){}if(ns&&MOD!=='admin'){M().innerHTML='<div class="card empty" style="max-width:560px;margin:8vh auto"><h2>Sistem henüz kurulmadı</h2><p>Admin önce yönetim panelinden (/admin) kurulumu yapmalı.</p></div>';return}return ns?setupView():ghLogin(msg)}
  M().innerHTML=`<div class="login"><h1>Sete giriş</h1><p class="note">${esc(CFG.proje||'SetDefter')} · Herkes kendi filminde, kendi başlığına kendi kaydını girer.</p>
  <div class="seg" style="margin-top:16px"><button data-m="in" class="on">Giriş yap</button><button data-m="up">Hesap oluştur</button></div>
  <form id="lf" novalidate><label data-up hidden>Ad soyad<input name="ad" autocomplete="name"></label><label>E-posta<input name="email" type="email" autocomplete="email" required></label>
@@ -275,10 +283,10 @@ async function loginView(msg){$('#tabs').innerHTML='';$('#who').innerHTML='';$('
   $('#lb').disabled=true;try{const r=mode==='up'?await DB.signUp(d.ad,d.email,d.pw):await DB.signIn(d.email,d.pw);
    if(r&&r.confirm){loginView('E-postana gelen onay linkine tıkla, sonra giriş yap.');return}start()}catch(x){er.textContent=x.message;$('#lb').disabled=false}}}
 
-function whoBar(){if(VIEW){$('#who').innerHTML=`<span><b>Görüntüleme</b>salt okunur</span>`;return}$('#who').innerHTML=`<span><b>${esc(S.me.ad)}</b>${esc(S.film?FROL[S.film.rol]:GROL[S.me.rol])}</span>${DB.mode==='sunucu'?'<button id="rl" title="Yenile">↻</button><button id="pwb">Şifre</button>':''}<button id="out">Çıkış</button>`;
+function whoBar(){if(VIEW){$('#who').innerHTML=`<span><b>Görüntüleme</b>salt okunur</span>`;return}$('#who').innerHTML=`<span><b>${esc(S.me.ad)}</b>${esc(gY()?'Admin':MODAD)}</span>${DB.mode==='sunucu'?'<button id="rl" title="Yenile">↻</button><button id="pwb">Şifre</button>':''}<button id="out">Çıkış</button>`;
  $('#rl')&&($('#rl').onclick=()=>route());$('#pwb')&&($('#pwb').onclick=()=>pwForm(S.me));
  $('#out').onclick=async()=>{await DB.signOut();S.me=null;S.film=null;location.hash='';loginView()}}
-function ghLogin(msg){M().innerHTML=`<div class="login"><h1>Sete giriş</h1><p class="note">${esc(CFG.proje||'SetDefter')} · Kullanıcı adını ve şifreni admin verir.</p>
+function ghLogin(msg){M().innerHTML=`<div class="login"><h1>${MOD==='admin'?'Yönetim paneli':esc(MODAD)+' girişi'}</h1><p class="note">${MOD==='admin'?'Sadece adminler girebilir.':'Kullanıcı adını ve şifreni admin verir.'}</p>
  <form id="lf" novalidate><label>Kullanıcı adı<input name="u" autocomplete="username" autocapitalize="none" required></label><label>Şifre<input name="pw" type="password" autocomplete="current-password" required></label>
  <div class="err" id="le">${esc(msg||'')}</div><button class="btn rec" id="lb">Giriş yap</button><p class="note">Şifreni unuttuysan admin sıfırlar.</p></form></div>`;
  const f=$('#lf');f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f)),er=$('#le');if(!d.u||!d.pw)return er.textContent='Kullanıcı adı ve şifre gerekli';
@@ -293,33 +301,52 @@ if(!d.ad.trim()||!d.u.trim())return er.textContent='Ad ve kullanıcı adı gerek
   if(d.pw.length<8)return er.textContent='Şifre en az 8 karakter olmalı';if(d.pw!==d.pw2)return er.textContent='Şifreler aynı değil';
   $('#sb').disabled=true;$('#sb').textContent='Oluşturuluyor…';try{await DB.setup(d);start()}catch(x){er.textContent=x.message;$('#sb').disabled=false;$('#sb').textContent='Oluştur ve giriş yap'}}}
 
-async function start(){S.me=await DB.init();if(!S.me)return loginView();await route()}
+async function start(){if(MOD==='kapi')return landingView();S.me=await DB.init();if(!S.me)return loginView();await route()}
 
 /* ================= yönlendirme: #  |  #film/<id>/<başlık> ================= */
-async function route(){if(!S.me)return;const p=location.hash.slice(1).split('/');window.scrollTo(0,0);
+const PATHS={'/giderler':'gider','/ik-personel':'ik','/plato-maliyet':'maliyet','/admin':'admin'};
+const MOD=PATHS[location.pathname.replace(/\/+$/,'')]||(location.hash.startsWith('#v=')||sessionStorage.getItem('sd-snap')?'admin':'kapi');
+const MODAD=MOD==='admin'?'Yönetim paneli':PL[MOD]?.ad||'';
+if(MODAD)document.querySelector('.logo').insertAdjacentHTML('beforeend',` <span style="font-family:Inter;font-weight:500;font-size:15px;color:#b9b5ad">· ${MODAD}</span>`);
+function landingView(){$('#tabs').innerHTML='';$('#who').innerHTML='';$('#fab').hidden=true;
+ M().innerHTML=`<div class="vh"><div><h1>SetDefter</h1><p>Platformunu seç, kendi kullanıcı adın ve şifrenle gir.</p></div></div>
+ <div class="plats">${Object.values(PL).map(P=>`<a class="card plat" href="${P.yol}"><span class="pi">${P.ikon}</span><h2>${P.ad}</h2><p>${P.desc}</p></a>`).join('')}</div>
+ <p class="note sec"><a href="/admin" style="color:inherit">Yönetim paneli</a></p>`}
+function deny(msg){$('#tabs').innerHTML='';$('#fab').hidden=true;M().innerHTML=`<div class="card empty" style="max-width:560px;margin:8vh auto"><h2>Giriş yetkin yok</h2><p>${msg}</p><button class="btn ghost" id="dx">Çıkış yap</button></div>`;$('#dx').onclick=async()=>{await DB.signOut();S.me=null;loginView()}}
+async function route(){if(MOD==='kapi')return landingView();if(!S.me)return;const p=location.hash.slice(1).split('/');window.scrollTo(0,0);
  try{S.opts=await DB.opts();S.films=await DB.films();if(gY())S.users=await DB.users()}catch(e){toast(e.message)}
- if(p[0]==='film'&&p[1]){const f=S.films.find(x=>x.id===p[1]);if(!f){location.hash='';return}
-  const changed=!S.film||S.film.id!==f.id;S.film=f;if(changed)S.f={};
-  const B=BASLIK.filter(b=>b.roller.includes(f.rol)&&(!b.global||gY()));S.view=B.some(b=>b.k===p[2])?p[2]:B[0].k;
-  $('#tabs').innerHTML=`<div class="fbar" style="padding-top:2px"><a class="back" href="#">‹ Filmler</a><span class="fname">${esc(f.ad)}</span></div><div style="display:flex;gap:4px">${B.map(b=>`<a href="#film/${f.id}/${b.k}" data-v="${b.k}" class="${b.k===S.view?'on':''}">${b.ad}</a>`).join('')}</div>`;
-  whoBar();await reload()}
- else if(p[0]==='kullanicilar'&&gY()){S.film=null;whoBar();$('#tabs').innerHTML='<div class="fbar"><a class="back" href="#">‹ Filmler</a><span class="fname">Kullanıcılar</span></div>';usersView()}
- else{S.film=null;S.R=[];whoBar();$('#tabs').innerHTML='';homeView()}}
+ whoBar();
+ if(MOD==='admin'){if(!gY()&&!VIEW)return deny('Yönetim paneline sadece adminler girebilir. Kendi platformunun adresinden gir.');
+  if(p[0]==='kullanicilar'&&gY()){S.film=null;$('#tabs').innerHTML='<div class="fbar"><a class="back" href="#">‹ Yönetim paneli</a><span class="fname">Kullanıcılar</span></div>';return usersView()}
+  if(p[0]==='film'&&p[1]){const f=S.films.find(x=>x.id===p[1]);if(!f){location.hash='';return}
+   const V2=[['ozet','Özet'],['gider','Giderler'],['ekip','İK Personel'],['butce','Bütçe'],['cari','Cariler'],...(gY()?[['uye','Film ekibi']]:[])];
+   if(!S.film||S.film.id!==f.id)S.f={};S.film=f;S.view=V2.some(v=>v[0]===p[2])?p[2]:'ozet';
+   $('#tabs').innerHTML=`<div class="fbar"><a class="back" href="#">‹ Yönetim paneli</a><span class="fname">${esc(f.ad)}</span></div><div>${V2.map(([k,l])=>`<a href="#film/${f.id}/${k}" class="${k===S.view?'on':''}">${l}</a>`).join('')}</div>`;
+   return reload()}
+  S.film=null;S.R=[];$('#tabs').innerHTML='';return homeView()}
+ const P=PL[MOD];const fs=S.films.filter(f=>hasR(f,P.rol));
+ if(!fs.length)return deny(gY()?`${P.ad} platformunda henüz film yok. Yönetim panelinden film aç.`:`${P.ad} platformunda sana açılmış bir film yok. Doğru platformun adresinden girdiğinden emin ol ya da adminle konuş.`);
+ const f=fs.find(x=>x.id===p[0]);
+ if(!f){if(fs.length===1){location.replace('#'+fs[0].id);return}S.film=null;$('#tabs').innerHTML='';return platHome(P,fs)}
+ if(!S.film||S.film.id!==f.id)S.f={};S.film=f;S.view=P.tabs.some(t=>t[0]===p[1])?p[1]:P.tabs[0][0];
+ $('#tabs').innerHTML=`<div class="fbar">${fs.length>1?`<a class="back" href="#">‹ Filmler</a>`:''}<span class="fname">${esc(f.ad)}</span></div><div>${P.tabs.map(([k,l])=>`<a href="#${f.id}/${k}" class="${k===S.view?'on':''}">${l}</a>`).join('')}</div>`;
+ await reload()}
 window.addEventListener('hashchange',route);
 async function reload(){if(!S.film)return;try{S.R=await DB.list(S.film.id);if(gY()){S.members=await DB.members(S.film.id);S.users=await DB.users()}}catch(e){toast(e.message)}draw()}
-if(false)setInterval(()=>{if(S.film&&document.visibilityState==='visible'&&!document.querySelector('.ov'))reload()},30000);
 
-/* ================= ana sayfa: filmler ================= */
-function homeView(){$('#fab').hidden=!gY();$('#fab').textContent='+ Yeni film';$('#fab').onclick=()=>filmForm();
- const bek=S.users.filter(u=>u.rol==='beklemede');
- if(!gY()&&!S.films.length){M().innerHTML=`<div class="card empty" style="max-width:560px;margin:8vh auto"><h2>Henüz bir filme eklenmedin</h2><p>Yapım ofisi seni bir filme ekleyip başlığını (Reji, Plato ya da Muhasebe) seçtiğinde film burada açılır.</p><button class="btn ghost" id="rf">Tekrar kontrol et</button></div>`;$('#rf').onclick=route;return}
- M().innerHTML=`<div class="vh"><div><h1>Filmler</h1><p>${gY()?'Tüm projeler. Bir filme girince altındaki başlıklar açılır.':'Çalıştığın projeler.'}</p></div><div class="act">${gY()&&DB.importChunk?'<button class="btn ghost" id="imp">İçe aktar</button>':''}${DB.exportAll&&S.films.length?'<button class="btn ghost" id="exp">Dışa aktar</button>':''}${gY()&&DB.createUser?'<a class="btn ghost" href="#kullanicilar">Kullanıcılar</a>':''}${gY()&&S.films.length?'<button class="btn ghost" id="sh">Görüntüleme linki</button>':''}${gY()?'<button class="btn rec" id="nf">+ Yeni film</button>':''}</div></div>`+
- (gY()&&bek.length?`<div class="card" style="border-color:var(--rec);margin-bottom:14px"><b>${bek.length} kişi bir filme eklenmeyi bekliyor</b><div class="note">${bek.map(u=>esc(u.ad)).join(', ')} · Filmin içinde “Film ekibi” sekmesinden ekle.</div></div>`:'')+
- (S.films.length?`<div class="films">${S.films.map(f=>`<a class="card film" href="#film/${esc(f.id)}"><div class="ft"><span class="pill">${esc(f.tur||'Proje')}</span><span class="pill ${f.durum==='Çekimde'?'on':''}">${esc(f.durum||'')}</span></div><h2>${esc(f.ad)}</h2>
-  <div class="note">${f.baslangic?dTR(f.baslangic)+(f.bitis?' – '+dTR(f.bitis):''):'Tarih girilmedi'}</div><div class="ft"><span class="note">Senin rolün:</span><b style="font-size:14px">${esc(FROL[f.rol])}</b>${gY()?`<button class="btn ghost sm" data-ef="${esc(f.id)}" style="margin-left:auto">Düzenle</button>`:''}</div></a>`).join('')}</div>`
- :`<div class="card empty"><h2>İlk filmi aç</h2><p>Her film kendi gideri, ekibi, carileri ve bütçesiyle ayrı tutulur. Kişileri filme ekleyip rollerini sen seçersin.</p><button class="btn rec" id="nf2">+ Yeni film</button>${gY()&&DB.importChunk?' <button class="btn ghost" id="imp2">Dosyadan içe aktar</button>':''}</div>`);
- [$('#nf'),$('#nf2')].forEach(b=>b&&(b.onclick=()=>filmForm()));$('#sh')&&($('#sh').onclick=shareForm);$('#imp')&&($('#imp').onclick=importForm);$('#imp2')&&($('#imp2').onclick=importForm);$('#exp')&&($('#exp').onclick=exportFile);
+/* ================= yönetim paneli ana sayfa ================= */
+function homeView(){$('#fab').hidden=true;
+ M().innerHTML=`<div class="vh"><div><h1>Yönetim paneli</h1><p>Tüm filmler, tüm platformlar, tüm kayıtlar.</p></div><div class="act">${gY()&&DB.importChunk?'<button class="btn ghost" id="imp">İçe aktar</button>':''}${gY()&&DB.createUser?'<a class="btn ghost" href="#kullanicilar">Kullanıcılar</a>':''}${gY()&&S.films.length?'<button class="btn ghost" id="sh">Görüntüleme linki</button>':''}${gY()?'<button class="btn rec" id="nf">+ Yeni film</button>':''}</div></div>
+ ${S.films.length?`<div class="films">${S.films.map(f=>`<a class="card film" href="#film/${esc(f.id)}/ozet"><div class="ft"><span class="pill">${esc(f.tur||'Proje')}</span><span class="pill ${f.durum==='Çekimde'?'on':''}">${esc(f.durum||'')}</span></div><h2>${esc(f.ad)}</h2>
+  <div class="note">${f.baslangic?dTR(f.baslangic)+(f.bitis?' – '+dTR(f.bitis):''):'Tarih girilmedi'} · ${Object.keys(f.uyeler||{}).length} kişi</div>${gY()?`<div class="ft"><button class="btn ghost sm" data-ef="${esc(f.id)}" style="margin-left:auto">Düzenle</button></div>`:''}</a>`).join('')}</div>`
+ :`<div class="card empty"><h2>İlk filmi aç</h2><p>Her film kendi gideri, personeli ve maliyetiyle ayrı tutulur.</p><button class="btn rec" id="nf2">+ Yeni film</button>${DB.importChunk?' <button class="btn ghost" id="imp2">Dosyadan içe aktar</button>':''}</div>`}
+ ${gY()?`<div class="card sec"><h2 class="h2">Platform giriş adresleri</h2><p class="note" style="font-size:15px;margin:0 0 12px">Ekibine kendi platformunun adresini ver. Kişi sadece o adresten, kendi kullanıcı adı ve şifresiyle girer.</p>
+ <div class="rows">${Object.values(PL).map(P=>`<div class="rw" style="grid-template-columns:minmax(0,9em) minmax(0,1fr) auto"><b>${P.ad}</b><code style="overflow-wrap:anywhere">${esc(location.origin+P.yol)}</code><button class="btn ghost sm" data-cp="${esc(location.origin+P.yol)}">Kopyala</button></div>`).join('')}</div></div>`:''}`;
+ [$('#nf'),$('#nf2')].forEach(b=>b&&(b.onclick=()=>filmForm()));$('#sh')&&($('#sh').onclick=shareForm);$('#imp')&&($('#imp').onclick=importForm);$('#imp2')&&($('#imp2').onclick=importForm);
+ document.querySelectorAll('[data-cp]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.cp);toast('Kopyalandı')}catch(e){toast(b.dataset.cp)}});
  document.querySelectorAll('[data-ef]').forEach(b=>b.onclick=e=>{e.preventDefault();filmForm(S.films.find(f=>f.id===b.dataset.ef))})}
+function platHome(P,fs){$('#fab').hidden=true;
+ M().innerHTML=head(P.ad,'Hangi filmde çalışacaksın?')+`<div class="films">${fs.map(f=>`<a class="card film" href="#${esc(f.id)}"><div class="ft"><span class="pill">${esc(f.tur||'Proje')}</span><span class="pill ${f.durum==='Çekimde'?'on':''}">${esc(f.durum||'')}</span></div><h2>${esc(f.ad)}</h2><div class="note">${f.baslangic?dTR(f.baslangic):'Tarih girilmedi'}</div></a>`).join('')}</div>`}
 
 /* ================= dışa / içe aktar ================= */
 function exportFile(){const d=DB.exportAll();const b=new Blob([JSON.stringify(d)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='SetDefter-yedek-'+today()+'.json';document.body.append(a);a.click();a.remove();
@@ -336,9 +363,9 @@ function importForm(){const fm=sheet('İçe aktar',`<label class="w">Dosya (.jso
 
 /* ================= kullanıcılar (Yapım) ================= */
 function usersView(){$('#fab').hidden=false;$('#fab').textContent='+ Kullanıcı ekle';$('#fab').onclick=()=>userForm();
- M().innerHTML=`<div class="vh"><div><h1>Kullanıcılar</h1><p>Sisteme kim giriş yapabilir? Kullanıcıyı burada açarsın, filmlere “Film ekibi” sekmesinden eklersin.</p></div><div class="act"><button class="btn rec" id="nu">+ Kullanıcı ekle</button></div></div>
+ M().innerHTML=`<div class="vh"><div><h1>Kullanıcılar</h1><p>Sisteme kim giriş yapabilir? Kullanıcıyı burada açarsın; hangi platforma gireceğini filmin “Film ekibi” sekmesinden seçersin.</p></div><div class="act"><button class="btn rec" id="nu">+ Kullanıcı ekle</button></div></div>
  <div class="card" style="padding:4px 14px"><table class="stack"><thead><tr><th>Ad</th><th>Kullanıcı adı</th><th>Yetki</th><th>Filmleri</th><th></th></tr></thead><tbody>${S.users.map(u=>{const fs=S.films.filter(f=>u.rol==='yapim'||(f.uyeler||{})[u.id]);
-  return `<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td>${u.rol==='yapim'?'<span class="pill on">Admin · tüm filmler</span>':'Ekip üyesi'}</td><td>${u.rol==='yapim'?'Hepsi':fs.map(f=>esc(f.ad)+' ('+esc(FROL[f.uyeler[u.id]])+')').join(', ')||'<span class="pill w">Filme eklenmedi</span>'}</td>
+  return `<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td>${u.rol==='yapim'?'<span class="pill on">Admin · tüm filmler</span>':'Ekip üyesi'}</td><td>${u.rol==='yapim'?'Hepsi':fs.map(f=>esc(f.ad)+' ('+esc(rolAd(f.uyeler[u.id]))+')').join(', ')||'<span class="pill w">Filme eklenmedi</span>'}</td>
   <td class="r"><button class="btn ghost sm" data-pw="${esc(u.id)}">Şifre sıfırla</button>${u.id!==S.me.id?` <button class="btn ghost sm" data-del="${esc(u.id)}">Sil</button>`:''}</td></tr>`}).join('')}</tbody></table></div>
 `;
  $('#nu').onclick=()=>userForm();
@@ -346,7 +373,7 @@ function usersView(){$('#fab').hidden=false;$('#fab').textContent='+ Kullanıcı
  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!b.dataset.c){b.dataset.c=1;b.textContent='Emin misin?';b.className='btn rec sm';return}b.disabled=true;try{await DB.removeUser(b.dataset.del);toast('Kullanıcı silindi');route()}catch(e){toast(e.message);b.disabled=false}});
  }
 function userForm(){sheet('Yeni kullanıcı',`<label class="w">Ad soyad<input name="ad" required></label><label>Kullanıcı adı<input name="u" autocapitalize="none" placeholder="ali.yilmaz" required></label><label>Geçici şifre<input name="pw" type="text" autocomplete="off" required></label>
- <label class="w">Yetki<select name="rol"><option value="uye">Ekip üyesi (eklendiği filmlerde kendi başlığı)</option><option value="yapim">Admin (tüm filmler, kullanıcı yönetimi)</option></select></label>
+ <label class="w">Yetki<select name="rol"><option value="uye">Platform kullanıcısı (kendi platformundan girer)</option><option value="yapim">Admin (yönetim paneli, her şeyi görür)</option></select></label>
  <p class="note w">Kullanıcı adını ve geçici şifreyi kişiye sen ilet. Kişi girdikten sonra sağ üstteki “Şifre” ile değiştirebilir.</p>`,
  {onSave:async d=>{if(!d.ad||!d.u)return $('#fe').textContent='Ad ve kullanıcı adı gerekli',false;if((d.pw||'').length<6)return $('#fe').textContent='Şifre en az 6 karakter olmalı',false;$('#fe').textContent='Kaydediliyor…';await DB.createUser(d);route()}})}
 function pwForm(u){if(!u)return;const self=u.id===S.me.id;sheet(self?'Şifremi değiştir':esc(u.ad)+' · şifre sıfırla',`<label class="w">Yeni şifre<input name="pw" type="${self?'password':'text'}" autocomplete="new-password" required></label>${self?'<label class="w">Yeni şifre tekrar<input name="pw2" type="password" autocomplete="new-password" required></label>':'<p class="note w">Yeni şifreyi kişiye sen ilet.</p>'}`,
@@ -489,18 +516,16 @@ V.butce=()=>{fab('butce','Kalem ekle');const B=by('butce');const gt=by('gider').
  <div class="card kpi"><div class="l">Ekiplerin girdiği harcama</div><div class="num">${TLk(gt+pt)}</div><div class="s">gider ${TLk(gt)} + puantaj ${TLk(pt)}</div></div></div>
  <div class="grid g2 sec">${B.length?B.map(r=>{const v=r.veri,x=v.ongorulen?v.gerceklesen/v.ongorulen:0;return `<button class="card it" style="display:block" data-rec="${esc(r.id)}"><b>${esc(v.ad)}</b><div class="meter"><i class="${x>1?'over':''}" style="width:${Math.min(100,x*100)}%"></i></div><div class="note" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Gerçekleşen ${TL(v.gerceklesen)}</span><span>Öngörülen ${TL(v.ongorulen)}${v.ongorulen?' · '+(x>1?'+':'')+Math.round((x-1)*100)+'%':''}</span></div></button>`}).join(''):emptyC('Bütçe kalemi yok','Ana kalemleri ve öngörülen tutarları gir; gerçekleşen tutarları haftalık güncelle.')}</div>`};
 
-V.uye=()=>{fab(null);const mem=S.members,U=S.users;const inF=u=>mem.find(m=>m.user_id===u.id);
- const list=U.filter(u=>u.rol!=='yapim'&&inF(u)),out=U.filter(u=>u.rol!=='yapim'&&!inF(u)),yap=U.filter(u=>u.rol==='yapim');
- const sel=(u,r)=>`<select data-m="${esc(u.id)}" style="min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 8px">${r?'':'<option value="">Başlık seç…</option>'}${Object.entries(FROL).map(([k,l])=>`<option value="${k}"${r===k?' selected':''}>${l}</option>`).join('')}</select>`;
- M().innerHTML=head('Film ekibi',`“${esc(S.film.ad)}” filminde kim hangi başlığa giriş yapar`)+
- `<div class="card" style="padding:4px 14px"><table class="stack"><thead><tr><th>Ad</th><th>Kullanıcı</th><th class="r">Kayıt</th><th>Bu filmdeki başlığı</th><th></th></tr></thead><tbody>
- ${yap.map(u=>`<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td class="r">${S.R.filter(r=>r.sahip===u.id).length}</td><td><span class="pill on">Yapım · tüm filmler</span></td><td></td></tr>`).join('')}
- ${list.map(u=>`<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td class="r">${S.R.filter(r=>r.sahip===u.id).length}</td><td>${sel(u,inF(u).rol)}</td><td class="r"><button class="btn ghost sm" data-rm="${esc(u.id)}">Filmden çıkar</button></td></tr>`).join('')}</tbody></table></div>
- <div class="card sec"><h2 class="h2">Filme kişi ekle</h2>${out.length?`<table class="stack"><thead><tr><th>Ad</th><th>Kullanıcı</th><th>Durum</th><th>Başlık ver</th></tr></thead><tbody>${out.map(u=>`<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td>${u.rol==='beklemede'?'<span class="pill on">Yeni kayıt</span>':'<span class="pill">Başka filmde</span>'}</td><td>${sel(u,'')}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Eklenecek kimse yok.</p>'}
- <p class="note" style="font-size:15px;margin-top:12px">${DB.createUser?'Listede olmayan biri için önce Filmler sayfasındaki <b>Kullanıcılar</b> ekranından kullanıcı aç, sonra burada başlığını seç.':'Yeni kişi siteyi açıp <b>Hesap oluştur</b> der, burada “Yeni kayıt” olarak görünür; başlığını seçtiğin an film onun ekranında açılır.'} Aynı kişiye başka filmde farklı başlık verebilirsin.</p>
- <div class="note" style="margin-top:10px;font-size:14px;display:grid;gap:6px"><div><b>Yapımcı:</b> bu filmdeki her şey</div><div><b>Set / Reji:</b> giderler</div><div><b>Sanat / Plato:</b> ekip ve haftalık puantaj</div><div><b>Muhasebe:</b> cariler ve ödemeler</div></div></div>`;
- document.querySelectorAll('[data-m]').forEach(s=>s.onchange=async()=>{if(!s.value)return;try{await DB.setMember(S.film.id,s.dataset.m,s.value);toast('Başlık verildi');reload()}catch(e){toast(e.message)}});
- document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{if(!b.dataset.c){b.dataset.c=1;b.textContent='Emin misin?';return}try{await DB.removeMember(S.film.id,b.dataset.rm);toast('Filmden çıkarıldı');reload()}catch(e){toast(e.message)}})};
+V.uye=()=>{fab(null);const mem=S.members,U=S.users.filter(u=>u.rol!=='yapim');const rolOf=u=>(mem.find(m=>m.user_id===u.id)||{}).rol||'';
+ const opts=[['reji','Giderler'],['plato','İK Personel'],['muhasebe','Plato Maliyet'],['yapim','Yapımcı (hepsi)']];
+ M().innerHTML=head('Film ekibi',`“${esc(S.film.ad)}” filminde kim hangi platforma girer`)+
+ `<div class="card" style="padding:4px 14px"><table class="stack"><thead><tr><th>Ad</th><th>Kullanıcı</th><th class="r">Kayıt</th><th>Platformları</th></tr></thead><tbody>
+ ${S.users.filter(u=>u.rol==='yapim').map(u=>`<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td class="r">${S.R.filter(r=>r.sahip===u.id).length}</td><td><span class="pill on">Admin · hepsi</span></td></tr>`).join('')}
+ ${U.map(u=>{const r=rolOf(u).split(',');return `<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td class="r">${S.R.filter(x=>x.sahip===u.id).length}</td><td><div class="ck" style="display:flex;gap:4px 14px;flex-wrap:wrap">${opts.map(([k,l])=>`<label style="display:flex;align-items:center;gap:6px;min-height:36px"><input type="checkbox" data-u="${esc(u.id)}" value="${k}"${r.includes(k)?' checked':''} style="width:20px;height:20px">${l}</label>`).join('')}</div></td></tr>`}).join('')}</tbody></table></div>
+ <p class="note" style="font-size:15px;margin-top:12px">${U.length?'Kutuyu işaretlediğin an o platform kişinin ekranında açılır; hepsini kaldırırsan kişi bu filmden çıkar.':'Henüz kullanıcı yok.'} Yeni kişi için ana paneldeki <b>Kullanıcılar</b> ekranından kullanıcı aç.</p>`;
+ document.querySelectorAll('input[data-u]').forEach(c=>c.onchange=async()=>{const id=c.dataset.u;let v=[...document.querySelectorAll(`input[data-u="${id}"]:checked`)].map(x=>x.value);
+  if(c.value==='yapim'&&c.checked)v=['yapim'];else if(c.value!=='yapim')v=v.filter(x=>x!=='yapim');
+  try{v.length?await DB.setMember(S.film.id,id,v.join(',')):await DB.removeMember(S.film.id,id);toast('Kaydedildi');reload()}catch(e){toast(e.message)}})};
 
 start().catch(e=>{console.error(e);loginView('Bağlantı kurulamadı: '+e.message)});
 })();
