@@ -176,6 +176,7 @@ function Demo(){const K='setdefter-demo';let D;try{D=JSON.parse(localStorage.get
  const frol=f=>{const u=meU();if(!u)return null;if(u.rol==='yapim')return'yapim';return D.members.find(m=>m.film_id===f&&m.user_id===u.id)?.rol||null};
  const needY=()=>{if(meU()?.rol!=='yapim')throw new Error('Bu işlem için Yapım yetkisi gerekli')};
  return{mode:'demo',me,init:async()=>me(),count:()=>D.users.length,
+  exportAll(){return{sd_export:1,at:now(),films:D.films.map(f=>({ad:f.ad,tur:f.tur,durum:f.durum,baslangic:f.baslangic,bitis:f.bitis,not_:f.not_,kayitlar:D.recs.filter(r=>r.film_id===f.id).map(r=>({id:r.id,tur:r.tur,sahip_ad:r.sahip_ad,veri:r.veri,created_at:r.created_at}))}))}},
   async needsSetup(){return !D.users.length},
   async setup({ad,u,pw}){u=u.trim().toLocaleLowerCase('tr');const x={id:uid(),ad:ad.trim(),email:u,pw:await hash(pw),rol:'yapim',created_at:now()};D.users.push(x);D.session=x.id;save();return me()},
   async createUser({ad,u,pw,rol}){needY();u=u.trim().toLocaleLowerCase('tr');if(u.length<3)throw new Error('Kullanıcı adı en az 3 karakter');if(D.users.some(x=>x.email===u))throw new Error('Bu kullanıcı adı zaten var');D.users.push({id:uid(),ad:ad.trim(),email:u,pw:await hash(pw),rol:rol==='yapim'?'yapim':'uye',created_at:now()});save()},
@@ -227,7 +228,8 @@ function Sunucu(){let M=null,films=[];
   async addOpt(tur,deger){await apiCall('secenek_ekle',{tur,deger})},
   async createUser(d){await apiCall('kullanici_ekle',d)},
   async resetPassword(id,pw){await apiCall('sifre',{id,pw})},
-  async removeUser(id){await apiCall('kullanici_sil',{id})}}}
+  async removeUser(id){await apiCall('kullanici_sil',{id})},
+  async importChunk(d){return apiCall('ice_aktar',d)}}}
 async function sunucuVarMi(){for(const p of ['api','api.php']){try{const r=await fetch(p+'?a=durum',{method:'POST',credentials:'same-origin'});const j=await r.json();
  if(typeof j.kurulum==='boolean'){API=p;return true}if(j.hata){API=p;window.__sdHata=j.hata;return true}}catch(e){}}return false}
 
@@ -311,13 +313,26 @@ if(false)setInterval(()=>{if(S.film&&document.visibilityState==='visible'&&!docu
 function homeView(){$('#fab').hidden=!gY();$('#fab').textContent='+ Yeni film';$('#fab').onclick=()=>filmForm();
  const bek=S.users.filter(u=>u.rol==='beklemede');
  if(!gY()&&!S.films.length){M().innerHTML=`<div class="card empty" style="max-width:560px;margin:8vh auto"><h2>Henüz bir filme eklenmedin</h2><p>Yapım ofisi seni bir filme ekleyip başlığını (Reji, Plato ya da Muhasebe) seçtiğinde film burada açılır.</p><button class="btn ghost" id="rf">Tekrar kontrol et</button></div>`;$('#rf').onclick=route;return}
- M().innerHTML=`<div class="vh"><div><h1>Filmler</h1><p>${gY()?'Tüm projeler. Bir filme girince altındaki başlıklar açılır.':'Çalıştığın projeler.'}</p></div><div class="act">${gY()&&DB.createUser?'<a class="btn ghost" href="#kullanicilar">Kullanıcılar</a>':''}${gY()&&S.films.length?'<button class="btn ghost" id="sh">Görüntüleme linki</button>':''}${gY()?'<button class="btn rec" id="nf">+ Yeni film</button>':''}</div></div>`+
+ M().innerHTML=`<div class="vh"><div><h1>Filmler</h1><p>${gY()?'Tüm projeler. Bir filme girince altındaki başlıklar açılır.':'Çalıştığın projeler.'}</p></div><div class="act">${gY()&&DB.importChunk?'<button class="btn ghost" id="imp">İçe aktar</button>':''}${DB.exportAll&&S.films.length?'<button class="btn ghost" id="exp">Dışa aktar</button>':''}${gY()&&DB.createUser?'<a class="btn ghost" href="#kullanicilar">Kullanıcılar</a>':''}${gY()&&S.films.length?'<button class="btn ghost" id="sh">Görüntüleme linki</button>':''}${gY()?'<button class="btn rec" id="nf">+ Yeni film</button>':''}</div></div>`+
  (gY()&&bek.length?`<div class="card" style="border-color:var(--rec);margin-bottom:14px"><b>${bek.length} kişi bir filme eklenmeyi bekliyor</b><div class="note">${bek.map(u=>esc(u.ad)).join(', ')} · Filmin içinde “Film ekibi” sekmesinden ekle.</div></div>`:'')+
  (S.films.length?`<div class="films">${S.films.map(f=>`<a class="card film" href="#film/${esc(f.id)}"><div class="ft"><span class="pill">${esc(f.tur||'Proje')}</span><span class="pill ${f.durum==='Çekimde'?'on':''}">${esc(f.durum||'')}</span></div><h2>${esc(f.ad)}</h2>
   <div class="note">${f.baslangic?dTR(f.baslangic)+(f.bitis?' – '+dTR(f.bitis):''):'Tarih girilmedi'}</div><div class="ft"><span class="note">Senin rolün:</span><b style="font-size:14px">${esc(FROL[f.rol])}</b>${gY()?`<button class="btn ghost sm" data-ef="${esc(f.id)}" style="margin-left:auto">Düzenle</button>`:''}</div></a>`).join('')}</div>`
- :`<div class="card empty"><h2>İlk filmi aç</h2><p>Her film kendi gideri, ekibi, carileri ve bütçesiyle ayrı tutulur. Kişileri filme ekleyip rollerini sen seçersin.</p><button class="btn rec" id="nf2">+ Yeni film</button></div>`);
- [$('#nf'),$('#nf2')].forEach(b=>b&&(b.onclick=()=>filmForm()));$('#sh')&&($('#sh').onclick=shareForm);
+ :`<div class="card empty"><h2>İlk filmi aç</h2><p>Her film kendi gideri, ekibi, carileri ve bütçesiyle ayrı tutulur. Kişileri filme ekleyip rollerini sen seçersin.</p><button class="btn rec" id="nf2">+ Yeni film</button>${gY()&&DB.importChunk?' <button class="btn ghost" id="imp2">Dosyadan içe aktar</button>':''}</div>`);
+ [$('#nf'),$('#nf2')].forEach(b=>b&&(b.onclick=()=>filmForm()));$('#sh')&&($('#sh').onclick=shareForm);$('#imp')&&($('#imp').onclick=importForm);$('#imp2')&&($('#imp2').onclick=importForm);$('#exp')&&($('#exp').onclick=exportFile);
  document.querySelectorAll('[data-ef]').forEach(b=>b.onclick=e=>{e.preventDefault();filmForm(S.films.find(f=>f.id===b.dataset.ef))})}
+
+/* ================= dışa / içe aktar ================= */
+function exportFile(){const d=DB.exportAll();const b=new Blob([JSON.stringify(d)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='SetDefter-yedek-'+today()+'.json';document.body.append(a);a.click();a.remove();
+ toast(`${d.films.length} film, ${d.films.reduce((s,f)=>s+f.kayitlar.length,0)} kayıt indirildi`)}
+function importForm(){const fm=sheet('İçe aktar',`<label class="w">Dosya (.json)<input type="file" name="dosya" accept=".json,application/json" style="padding:10px"></label>
+ <p class="note w">Önizlemeden “Dışa aktar” ile indirdiğin dosyayı ya da Excel verilerinin dosyasını seç. Her film ayrı film olarak eklenir; aynı dosyayı iki kez yüklemek kayıtları çoğaltmaz ama filmi ikinci kez açar.</p><div class="w note" id="ip"></div>`,
+ {onSave:async()=>{const f=fm.querySelector('input[type=file]').files[0];if(!f){$('#fe').textContent='Dosya seç';return false}
+  let d;try{d=JSON.parse(await f.text())}catch(e){$('#fe').textContent='Dosya okunamadı';return false}
+  if(!d||!Array.isArray(d.films)){$('#fe').textContent='Bu bir SetDefter dosyası değil';return false}
+  const tot=d.films.reduce((s,x)=>s+(x.kayitlar||[]).length,0);let done=0;
+  for(const film of d.films){const K=film.kayitlar||[];let fid='';
+   for(let i=0;i<Math.max(1,K.length);i+=300){const r=await DB.importChunk({film_id:fid||undefined,film:fid?undefined:{ad:film.ad,tur:film.tur,durum:film.durum,baslangic:film.baslangic,bitis:film.bitis,not_:film.not_},kayitlar:K.slice(i,i+300)});fid=r.film_id;done+=Math.min(300,K.length-i);$('#ip').textContent=`${done} / ${tot} kayıt aktarıldı…`}}
+  toast(`${d.films.length} film, ${tot} kayıt aktarıldı`);route()}});$('#fs').textContent='Aktar'}
 
 /* ================= kullanıcılar (Yapım) ================= */
 function usersView(){$('#fab').hidden=false;$('#fab').textContent='+ Kullanıcı ekle';$('#fab').onclick=()=>userForm();

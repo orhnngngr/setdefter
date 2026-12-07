@@ -212,6 +212,25 @@ export async function handle(request, env) {
         return json({ ok: true });
       }
 
+      case 'ice_aktar': {
+        const m = await needAdmin();
+        const kay = Array.isArray(inp.kayitlar) ? inp.kayitlar : [];
+        if (kay.length > 500) throw new Hata('Tek seferde en fazla 500 kayıt.');
+        let filmId = String(inp.film_id || '');
+        if (!filmId) {
+          const f = inp.film || {}, ad = String(f.ad || '').trim() || 'İçe aktarılan film';
+          filmId = uid();
+          await run('INSERT INTO filmler (id, ad, tur, durum, baslangic, bitis, not_, created_at) VALUES (?,?,?,?,?,?,?,?)', filmId, ad, f.tur ?? null, f.durum ?? null, f.baslangic || null, f.bitis || null, f.not_ ?? null, now());
+        } else if (!(await one('SELECT 1 AS x FROM filmler WHERE id=?', filmId))) throw new Hata('Film bulunamadı.');
+        const uidRe = /^[0-9a-f-]{8,64}$/i;
+        const rows = kay.filter((r) => (YAZAR.yapim).includes(r.tur)).map((r) => ({
+          id: uidRe.test(String(r.id || '')) ? String(r.id) : uid(), tur: r.tur,
+          sahip_ad: String(r.sahip_ad || m.ad).slice(0, 80), veri: JSON.stringify(r.veri || {}), created_at: String(r.created_at || now()) }));
+        if (rows.length) await run(`INSERT OR IGNORE INTO kayitlar (id, film_id, tur, sahip, sahip_ad, rol, veri, created_at)
+          SELECT json_extract(value,'$.id'), ?, json_extract(value,'$.tur'), ?, json_extract(value,'$.sahip_ad'), 'yapim', json_extract(value,'$.veri'), json_extract(value,'$.created_at') FROM json_each(?)`, filmId, m.id, JSON.stringify(rows));
+        return json({ ok: true, film_id: filmId, n: rows.length });
+      }
+
       default: throw new Hata('Bilinmeyen işlem.', 404);
     }
   } catch (e) {
