@@ -176,7 +176,12 @@ function Demo(){const K='setdefter-demo';let D;try{D=JSON.parse(localStorage.get
  const frol=f=>{const u=meU();if(!u)return null;if(u.rol==='yapim')return'yapim';return D.members.find(m=>m.film_id===f&&m.user_id===u.id)?.rol||null};
  const needY=()=>{if(meU()?.rol!=='yapim')throw new Error('Bu işlem için Yapım yetkisi gerekli')};
  return{mode:'demo',me,init:async()=>me(),count:()=>D.users.length,
-  async signIn(email,pw){const u=D.users.find(u=>u.email===email.trim().toLowerCase());if(!u)throw new Error(D.users.length?'Bu e-postayla hesap yok. Önce “Hesap oluştur” sekmesinden kaydol.':'Henüz hiç hesap yok. “Hesap oluştur” sekmesinden ilk hesabı aç; ilk hesap Yapım olur.');if(u.pw!==await hash(pw))throw new Error('Şifre hatalı');D.session=u.id;save();return me()},
+  async needsSetup(){return !D.users.length},
+  async setup({ad,u,pw}){u=u.trim().toLocaleLowerCase('tr');const x={id:uid(),ad:ad.trim(),email:u,pw:await hash(pw),rol:'yapim',created_at:now()};D.users.push(x);D.session=x.id;save();return me()},
+  async createUser({ad,u,pw,rol}){needY();u=u.trim().toLocaleLowerCase('tr');if(u.length<3)throw new Error('Kullanıcı adı en az 3 karakter');if(D.users.some(x=>x.email===u))throw new Error('Bu kullanıcı adı zaten var');D.users.push({id:uid(),ad:ad.trim(),email:u,pw:await hash(pw),rol:rol==='yapim'?'yapim':'uye',created_at:now()});save()},
+  async resetPassword(id,pw){const m=me();if(id!==m.id)needY();const x=D.users.find(v=>v.id===id);if(x){x.pw=await hash(pw);save()}},
+  async removeUser(id){needY();if(id===D.session)throw new Error('Kendini silemezsin');D.users=D.users.filter(v=>v.id!==id);D.members=D.members.filter(v=>v.user_id!==id);save()},
+  async signIn(email,pw){const u=D.users.find(u=>u.email===email.trim().toLowerCase());if(!u||u.pw!==await hash(pw))throw new Error('Kullanıcı adı ya da şifre hatalı');D.session=u.id;save();return me()},
   async signUp(ad,email,pw){email=email.trim().toLowerCase();if(D.users.some(u=>u.email===email))throw new Error('Bu e-posta zaten kayıtlı');
    const u={id:uid(),ad:ad.trim(),email,pw:await hash(pw),rol:D.users.length?'beklemede':'yapim',created_at:now()};D.users.push(u);D.session=u.id;save();return me()},
   async signOut(){D.session=null;save()},
@@ -252,7 +257,7 @@ const M=()=>$('#main');
 
 /* ================= giriş ================= */
 async function loginView(msg){$('#tabs').innerHTML='';$('#who').innerHTML='';$('#fab').hidden=true;
- if(DB.mode==='sunucu'){M().innerHTML='<div class="card empty"><h2>Yükleniyor…</h2></div>';let ns=false;try{ns=await DB.needsSetup()}catch(e){}return ns?setupView():ghLogin(msg)}
+ if(DB.mode==='sunucu'||DB.mode==='demo'){M().innerHTML='<div class="card empty"><h2>Yükleniyor…</h2></div>';let ns=false;try{ns=await DB.needsSetup()}catch(e){}return ns?setupView():ghLogin(msg)}
  M().innerHTML=`<div class="login"><h1>Sete giriş</h1><p class="note">${esc(CFG.proje||'SetDefter')} · Herkes kendi filminde, kendi başlığına kendi kaydını girer.</p>
  <div class="seg" style="margin-top:16px"><button data-m="in" class="on">Giriş yap</button><button data-m="up">Hesap oluştur</button></div>
  <form id="lf" novalidate><label data-up hidden>Ad soyad<input name="ad" autocomplete="name"></label><label>E-posta<input name="email" type="email" autocomplete="email" required></label>
@@ -475,7 +480,7 @@ V.uye=()=>{fab(null);const mem=S.members,U=S.users;const inF=u=>mem.find(m=>m.us
  ${yap.map(u=>`<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td class="r">${S.R.filter(r=>r.sahip===u.id).length}</td><td><span class="pill on">Yapım · tüm filmler</span></td><td></td></tr>`).join('')}
  ${list.map(u=>`<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td class="r">${S.R.filter(r=>r.sahip===u.id).length}</td><td>${sel(u,inF(u).rol)}</td><td class="r"><button class="btn ghost sm" data-rm="${esc(u.id)}">Filmden çıkar</button></td></tr>`).join('')}</tbody></table></div>
  <div class="card sec"><h2 class="h2">Filme kişi ekle</h2>${out.length?`<table class="stack"><thead><tr><th>Ad</th><th>Kullanıcı</th><th>Durum</th><th>Başlık ver</th></tr></thead><tbody>${out.map(u=>`<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td>${u.rol==='beklemede'?'<span class="pill on">Yeni kayıt</span>':'<span class="pill">Başka filmde</span>'}</td><td>${sel(u,'')}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Eklenecek kimse yok.</p>'}
- <p class="note" style="font-size:15px;margin-top:12px">${DB.mode==='sunucu'?'Listede olmayan biri için önce Filmler sayfasındaki <b>Kullanıcılar</b> ekranından kullanıcı aç, sonra burada başlığını seç.':'Yeni kişi siteyi açıp <b>Hesap oluştur</b> der, burada “Yeni kayıt” olarak görünür; başlığını seçtiğin an film onun ekranında açılır.'} Aynı kişiye başka filmde farklı başlık verebilirsin.</p>
+ <p class="note" style="font-size:15px;margin-top:12px">${DB.createUser?'Listede olmayan biri için önce Filmler sayfasındaki <b>Kullanıcılar</b> ekranından kullanıcı aç, sonra burada başlığını seç.':'Yeni kişi siteyi açıp <b>Hesap oluştur</b> der, burada “Yeni kayıt” olarak görünür; başlığını seçtiğin an film onun ekranında açılır.'} Aynı kişiye başka filmde farklı başlık verebilirsin.</p>
  <div class="note" style="margin-top:10px;font-size:14px;display:grid;gap:6px"><div><b>Yapımcı:</b> bu filmdeki her şey</div><div><b>Set / Reji:</b> giderler</div><div><b>Sanat / Plato:</b> ekip ve haftalık puantaj</div><div><b>Muhasebe:</b> cariler ve ödemeler</div></div></div>`;
  document.querySelectorAll('[data-m]').forEach(s=>s.onchange=async()=>{if(!s.value)return;try{await DB.setMember(S.film.id,s.dataset.m,s.value);toast('Başlık verildi');reload()}catch(e){toast(e.message)}});
  document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{if(!b.dataset.c){b.dataset.c=1;b.textContent='Emin misin?';return}try{await DB.removeMember(S.film.id,b.dataset.rm);toast('Filmden çıkarıldı');reload()}catch(e){toast(e.message)}})};
