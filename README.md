@@ -18,7 +18,17 @@ Film setleri için kayıt sistemi. Bir admin paneli var; kullanıcı adı ve şi
 
 Başka hiçbir servise, anahtara ya da token'a gerek yok.
 
-## Hostinge yükleme
+## Cloudflare'de yayın (önerilen, kurye uygulaması gibi)
+
+1. dash.cloudflare.com › **Workers & Pages** › Create › **Pages** › Connect to Git › `setdefter` reposu › Framework: None, build komutu boş › Save and Deploy.
+2. **Storage & Databases › D1** › Create › adı `setdefter`.
+3. Pages projesi › **Settings › Bindings** › Add › D1 database › Variable name: `DB`, veritabanı: `setdefter` › Save.
+4. **Deployments** › son yayında **Retry deployment**.
+5. `setdefter.pages.dev` adresini aç › **Admin hesabını oluştur**.
+
+Sunucu kodu `functions/api.js`. Tablolar ilk istekte kendiliğinden kurulur. GitHub'a her gönderimde site kendini günceller.
+
+## Hostinge yükleme (alternatif)
 
 1. PHP 8 çalışan herhangi bir hosting (cPanel / Linux paketleri olur).
 2. Bu dosyaları hostingin `public_html` klasörüne (ya da bir alt klasöre) yükle.

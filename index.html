@@ -201,7 +201,8 @@ function Demo(){const K='setdefter-demo';let D;try{D=JSON.parse(localStorage.get
   async addOpt(tur,deger){if(!D.opts.some(o=>o.tur===tur&&o.deger===deger)){D.opts.push({tur,deger});save()}}}}
 
 /* ================= depolama: kendi sunucumuz (api.php + SQLite) ================= */
-async function apiCall(a,body){const r=await fetch('api.php?a='+a,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+let API='api';
+async function apiCall(a,body){const r=await fetch(API+'?a='+a,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
  let j;try{j=await r.json()}catch(e){throw new Error('Sunucuya ulaşılamadı')}if(!r.ok)throw new Error(j.hata||('Hata '+r.status));return j}
 function Sunucu(){let M=null,films=[];
  return{mode:'sunucu',me:()=>M,
@@ -227,7 +228,8 @@ function Sunucu(){let M=null,films=[];
   async createUser(d){await apiCall('kullanici_ekle',d)},
   async resetPassword(id,pw){await apiCall('sifre',{id,pw})},
   async removeUser(id){await apiCall('kullanici_sil',{id})}}}
-async function sunucuVarMi(){try{const r=await fetch('api.php?a=durum',{method:'POST',credentials:'same-origin'});if(!r.ok&&r.status!==401)return false;const j=await r.json();return typeof j.kurulum==='boolean'}catch(e){return false}}
+async function sunucuVarMi(){for(const p of ['api','api.php']){try{const r=await fetch(p+'?a=durum',{method:'POST',credentials:'same-origin'});const j=await r.json();
+ if(typeof j.kurulum==='boolean'){API=p;return true}if(j.hata){API=p;window.__sdHata=j.hata;return true}}catch(e){}}return false}
 
 /* ================= görüntüleme linki (salt okunur anlık görüntü) ================= */
 const b64u={enc:u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')},
