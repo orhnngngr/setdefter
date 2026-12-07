@@ -286,12 +286,12 @@ async function loginView(msg){$('#tabs').innerHTML='';$('#who').innerHTML='';$('
 
 function whoBar(){if(VIEW){$('#who').innerHTML=`<span><b>Görüntüleme</b>salt okunur</span>`;return}$('#who').innerHTML=`<span><b>${esc(S.me.ad)}</b>${esc(gY()?'Admin':MODAD)}</span>${DB.mode==='sunucu'?'<button id="rl" title="Yenile">↻</button><button id="pwb">Şifre</button>':''}<button id="out">Çıkış</button>`;
  $('#rl')&&($('#rl').onclick=()=>route());$('#pwb')&&($('#pwb').onclick=()=>pwForm(S.me));
- $('#out').onclick=async()=>{await DB.signOut();S.me=null;S.film=null;location.hash='';loginView()}}
+ $('#out').onclick=async()=>{await DB.signOut();girisSil();S.me=null;S.film=null;location.hash='';loginView()}}
 function ghLogin(msg){M().innerHTML=`<div class="login"><h1>${MOD==='admin'?'Yönetim paneli':esc(MODAD)+' girişi'}</h1><p class="note">${MOD==='admin'?'Sadece adminler girebilir.':'Kullanıcı adını ve şifreni admin verir.'}</p>
  <form id="lf" novalidate><label>Kullanıcı adı<input name="u" autocomplete="username" autocapitalize="none" required></label><label>Şifre<input name="pw" type="password" autocomplete="current-password" required></label>
  <div class="err" id="le">${esc(msg||'')}</div><button class="btn rec" id="lb">Giriş yap</button><p class="note">Şifreni unuttuysan admin sıfırlar.</p></form></div>`;
  const f=$('#lf');f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f)),er=$('#le');if(!d.u||!d.pw)return er.textContent='Kullanıcı adı ve şifre gerekli';
-  $('#lb').disabled=true;$('#lb').textContent='Kontrol ediliyor…';try{await DB.signIn(d.u,d.pw);start()}catch(x){er.textContent=x.message;$('#lb').disabled=false;$('#lb').textContent='Giriş yap'}};setTimeout(()=>f.querySelector('input').focus(),50)}
+  $('#lb').disabled=true;$('#lb').textContent='Kontrol ediliyor…';try{await DB.signIn(d.u,d.pw);girisYaz(MOD);start()}catch(x){er.textContent=x.message;$('#lb').disabled=false;$('#lb').textContent='Giriş yap'}};setTimeout(()=>f.querySelector('input').focus(),50)}
 function setupView(){M().innerHTML=`<div class="login" style="max-width:520px"><h1>Admin hesabını oluştur</h1><p class="note">Bir kere yapılır. Bu hesap admin olur: filmleri açar, kullanıcıları ekler, her şeyi görür.</p>
  <form id="sf" novalidate>
  <label>Ad soyad<input name="ad" autocomplete="name" required></label><label>Kullanıcı adı<input name="u" autocapitalize="none" placeholder="orhan" required></label>
@@ -300,28 +300,32 @@ function setupView(){M().innerHTML=`<div class="login" style="max-width:520px"><
  const f=$('#sf');f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f)),er=$('#se');
 if(!d.ad.trim()||!d.u.trim())return er.textContent='Ad ve kullanıcı adı gerekli';
   if(d.pw.length<8)return er.textContent='Şifre en az 8 karakter olmalı';if(d.pw!==d.pw2)return er.textContent='Şifreler aynı değil';
-  $('#sb').disabled=true;$('#sb').textContent='Oluşturuluyor…';try{await DB.setup(d);start()}catch(x){er.textContent=x.message;$('#sb').disabled=false;$('#sb').textContent='Oluştur ve giriş yap'}}}
+  $('#sb').disabled=true;$('#sb').textContent='Oluşturuluyor…';try{await DB.setup(d);girisYaz(MOD);start()}catch(x){er.textContent=x.message;$('#sb').disabled=false;$('#sb').textContent='Oluştur ve giriş yap'}}}
 
-async function start(){if(MOD==='kapi')return landingView();S.me=await DB.init();if(!S.me)return loginView();await route()}
+async function start(){if(MOD==='kapi')return landingView();S.me=await DB.init();if(S.me&&!VIEW&&!girisVar(MOD))S.me=null;if(!S.me)return loginView();await route()}
 
 /* ================= yönlendirme: #  |  #film/<id>/<başlık> ================= */
 const PATHS={'/giderler':'gider','/ik-personel':'ik','/plato-maliyet':'maliyet','/admin':'admin'};
 const MOD=PATHS[location.pathname.replace(/\/+$/,'')]||(location.hash.startsWith('#v=')||sessionStorage.getItem('sd-snap')?'admin':'kapi');
 const MODAD=MOD==='admin'?'Yönetim paneli':PL[MOD]?.ad||'';
 if(MODAD)document.querySelector('.logo').insertAdjacentHTML('beforeend',` <span style="font-family:Inter;font-weight:500;font-size:15px;color:#b9b5ad">· ${MODAD}</span>`);
+const gKey=m=>'sd-giris-'+m;
+const girisVar=m=>{try{return !!sessionStorage.getItem(gKey(m))}catch(e){return false}};
+const girisYaz=m=>{try{sessionStorage.setItem(gKey(m),'1')}catch(e){}};
+const girisSil=()=>{try{Object.keys(sessionStorage).filter(k=>k.startsWith('sd-giris-')).forEach(k=>sessionStorage.removeItem(k))}catch(e){}};
 function landingView(){$('#tabs').innerHTML='';$('#who').innerHTML='';$('#fab').hidden=true;
  M().innerHTML=`<div class="vh"><div><h1>SetDefter</h1><p>Platformunu seç, kendi kullanıcı adın ve şifrenle gir.</p></div></div>
  <div class="plats">${Object.values(PL).map(P=>`<a class="card plat" href="${P.yol}"><span class="pi">${P.ikon}</span><h2>${P.ad}</h2><p>${P.desc}</p></a>`).join('')}</div>
  <p class="note sec"><a href="/admin" style="color:inherit">Yönetim paneli</a></p>`;
  document.querySelectorAll('.plat').forEach(c=>c.onclick=e=>{e.preventDefault();const P=Object.values(PL).find(x=>x.yol===c.getAttribute('href'));kartGiris(P)})}
-async function kartGiris(P){let m=null;try{m=await DB.init()}catch(e){}if(m){location.href=P.yol;return}
+async function kartGiris(P){
  const fm=sheet(esc(P.ad)+' girişi',`<label class="w">Kullanıcı adı<input name="u" autocomplete="username" autocapitalize="none" required></label><label class="w">Şifre<input name="pw" type="password" autocomplete="current-password" required></label><p class="note w">Kullanıcı adını ve şifreni admin verir.</p>`,
  {onSave:async d=>{if(!d.u||!d.pw){$('#fe').textContent='Kullanıcı adı ve şifre gerekli';return false}$('#fe').textContent='Kontrol ediliyor…';
   try{await DB.signIn(d.u,d.pw)}catch(x){$('#fe').textContent=x.message;return false}
   const fs=(await DB.films()).filter(f=>hasR(f,P.rol));const me=DB.me();
   if(!fs.length&&me.rol!=='yapim'){await DB.signOut();$('#fe').textContent=P.ad+' platformunda hesabın yok. Kendi platformunun kartından gir.';return false}
-  location.href=P.yol}});$('#fs').textContent='Giriş yap'}
-function deny(msg){$('#tabs').innerHTML='';$('#fab').hidden=true;M().innerHTML=`<div class="card empty" style="max-width:560px;margin:8vh auto"><h2>Giriş yetkin yok</h2><p>${msg}</p><button class="btn ghost" id="dx">Çıkış yap</button></div>`;$('#dx').onclick=async()=>{await DB.signOut();S.me=null;loginView()}}
+  girisYaz(P.k);location.href=P.yol}});$('#fs').textContent='Giriş yap'}
+function deny(msg){$('#tabs').innerHTML='';$('#fab').hidden=true;M().innerHTML=`<div class="card empty" style="max-width:560px;margin:8vh auto"><h2>Giriş yetkin yok</h2><p>${msg}</p><button class="btn ghost" id="dx">Çıkış yap</button></div>`;$('#dx').onclick=async()=>{await DB.signOut();girisSil();S.me=null;loginView()}}
 async function route(){if(MOD==='kapi')return landingView();if(!S.me)return;const p=location.hash.slice(1).split('/');window.scrollTo(0,0);
  try{S.opts=await DB.opts();S.films=await DB.films();if(gY())S.users=await DB.users()}catch(e){toast(e.message)}
  whoBar();
