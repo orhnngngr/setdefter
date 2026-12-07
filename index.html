@@ -122,7 +122,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
-{
+(async()=>{
 /* ================= sabitler ================= */
 const CFG=window.SD_CONFIG||{};
 const FROL={yapim:'Yapımcı',reji:'Set / Reji',plato:'Sanat / Plato',muhasebe:'Muhasebe'};
@@ -223,13 +223,28 @@ function Bulut(){const sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supab
   async opts(){const{data,error}=await sb.from('secenekler').select('tur,deger').limit(10000);return error?[]:data},
   async addOpt(tur,deger){await sb.from('secenekler').upsert({tur,deger},{onConflict:'tur,deger',ignoreDuplicates:true})}}}
 
-const DB=(CFG.supabaseUrl&&CFG.supabaseKey&&window.supabase)?Bulut():Demo();
-$('#demo').hidden=DB.mode!=='demo';
+/* ================= görüntüleme linki (salt okunur anlık görüntü) ================= */
+const b64u={enc:u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')},
+ dec:t=>{const s=atob(t.replace(/-/g,'+').replace(/_/g,'/'));const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u}};
+async function pack(obj){const raw=new TextEncoder().encode(JSON.stringify(obj));
+ if(window.CompressionStream){const z=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());return 'z'+b64u.enc(z)}return 'j'+b64u.enc(raw)}
+async function unpack(t){const k=t[0],u=b64u.dec(t.slice(1));const raw=k==='z'?new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()):u;return JSON.parse(new TextDecoder().decode(raw))}
+function Snap(D){const ro=async()=>{throw new Error('Bu bir görüntüleme linki; kayıt değiştirilemez')};
+ return{mode:'snap',me:()=>({id:'misafir',ad:'Görüntüleyen',rol:'misafir'}),init:async()=>({id:'misafir',ad:'Görüntüleyen',rol:'misafir'}),
+  films:async()=>D.films.map(f=>({...f,rol:'yapim'})),list:async f=>D.recs.filter(r=>r.film_id===f),members:async()=>[],users:async()=>[],opts:async()=>[],
+  signIn:ro,signUp:ro,signOut:async()=>{},saveFilm:ro,removeFilm:ro,setMember:ro,removeMember:ro,add:ro,update:ro,remove:ro,setRole:ro,addOpt:async()=>{}}}
+let SNAP=null;
+try{if(location.hash.startsWith('#v='))SNAP=await unpack(location.hash.slice(3)),sessionStorage.setItem('sd-snap',JSON.stringify(SNAP)),history.replaceState(null,'',location.pathname);
+ else if(sessionStorage.getItem('sd-snap')&&location.hash!=='#cik')SNAP=JSON.parse(sessionStorage.getItem('sd-snap'))}catch(e){SNAP=null;console.error(e)}
+const VIEW=!!SNAP;
+const DB=VIEW?Snap(SNAP):(CFG.supabaseUrl&&CFG.supabaseKey&&window.supabase)?Bulut():Demo();
+if(VIEW){const d=$('#demo');d.innerHTML=`Görüntüleme linki · ${esc(new Date(SNAP.at).toLocaleString('tr-TR',{dateStyle:'medium',timeStyle:'short'}))} itibarıyla anlık görüntü. Salt okunur; sonraki girişler bu linke yansımaz.`;d.hidden=false}
+if(!VIEW)$('#demo').hidden=DB.mode!=='demo';
 
 /* ================= durum ================= */
 const S={me:null,films:[],film:null,R:[],users:[],members:[],opts:[],view:'',f:{}};
 const by=t=>S.R.filter(r=>r.tur===t);
-const canW=t=>S.film&&YAZAR[S.film.rol]?.includes(t);
+const canW=t=>!VIEW&&S.film&&YAZAR[S.film.rol]?.includes(t);
 const isY=()=>S.film&&S.film.rol==='yapim';
 const gY=()=>S.me&&S.me.rol==='yapim';
 const M=()=>$('#main');
@@ -249,7 +264,7 @@ function loginView(msg){$('#tabs').innerHTML='';$('#who').innerHTML='';$('#fab')
   $('#lb').disabled=true;try{const r=mode==='up'?await DB.signUp(d.ad,d.email,d.pw):await DB.signIn(d.email,d.pw);
    if(r&&r.confirm){loginView('E-postana gelen onay linkine tıkla, sonra giriş yap.');return}start()}catch(x){er.textContent=x.message;$('#lb').disabled=false}}}
 
-function whoBar(){$('#who').innerHTML=`<span><b>${esc(S.me.ad)}</b>${esc(S.film?FROL[S.film.rol]:GROL[S.me.rol])}</span><button id="out">Çıkış</button>`;
+function whoBar(){if(VIEW){$('#who').innerHTML=`<span><b>Görüntüleme</b>salt okunur</span>`;return}$('#who').innerHTML=`<span><b>${esc(S.me.ad)}</b>${esc(S.film?FROL[S.film.rol]:GROL[S.me.rol])}</span><button id="out">Çıkış</button>`;
  $('#out').onclick=async()=>{await DB.signOut();S.me=null;S.film=null;location.hash='';loginView()}}
 async function start(){S.me=await DB.init();if(!S.me)return loginView();await route()}
 
@@ -270,12 +285,12 @@ if(DB.mode==='bulut')setInterval(()=>{if(S.film&&document.visibilityState==='vis
 function homeView(){$('#fab').hidden=!gY();$('#fab').textContent='+ Yeni film';$('#fab').onclick=()=>filmForm();
  const bek=S.users.filter(u=>u.rol==='beklemede');
  if(!gY()&&!S.films.length){M().innerHTML=`<div class="card empty" style="max-width:560px;margin:8vh auto"><h2>Henüz bir filme eklenmedin</h2><p>Yapım ofisi seni bir filme ekleyip başlığını (Reji, Plato ya da Muhasebe) seçtiğinde film burada açılır.</p><button class="btn ghost" id="rf">Tekrar kontrol et</button></div>`;$('#rf').onclick=route;return}
- M().innerHTML=`<div class="vh"><div><h1>Filmler</h1><p>${gY()?'Tüm projeler. Bir filme girince altındaki başlıklar açılır.':'Çalıştığın projeler.'}</p></div><div class="act">${gY()?'<button class="btn rec" id="nf">+ Yeni film</button>':''}</div></div>`+
+ M().innerHTML=`<div class="vh"><div><h1>Filmler</h1><p>${gY()?'Tüm projeler. Bir filme girince altındaki başlıklar açılır.':'Çalıştığın projeler.'}</p></div><div class="act">${gY()&&S.films.length?'<button class="btn ghost" id="sh">Görüntüleme linki</button>':''}${gY()?'<button class="btn rec" id="nf">+ Yeni film</button>':''}</div></div>`+
  (gY()&&bek.length?`<div class="card" style="border-color:var(--rec);margin-bottom:14px"><b>${bek.length} kişi bir filme eklenmeyi bekliyor</b><div class="note">${bek.map(u=>esc(u.ad)).join(', ')} · Filmin içinde “Film ekibi” sekmesinden ekle.</div></div>`:'')+
  (S.films.length?`<div class="films">${S.films.map(f=>`<a class="card film" href="#film/${esc(f.id)}"><div class="ft"><span class="pill">${esc(f.tur||'Proje')}</span><span class="pill ${f.durum==='Çekimde'?'on':''}">${esc(f.durum||'')}</span></div><h2>${esc(f.ad)}</h2>
   <div class="note">${f.baslangic?dTR(f.baslangic)+(f.bitis?' – '+dTR(f.bitis):''):'Tarih girilmedi'}</div><div class="ft"><span class="note">Senin rolün:</span><b style="font-size:14px">${esc(FROL[f.rol])}</b>${gY()?`<button class="btn ghost sm" data-ef="${esc(f.id)}" style="margin-left:auto">Düzenle</button>`:''}</div></a>`).join('')}</div>`
  :`<div class="card empty"><h2>İlk filmi aç</h2><p>Her film kendi gideri, ekibi, carileri ve bütçesiyle ayrı tutulur. Kişileri filme ekleyip rollerini sen seçersin.</p><button class="btn rec" id="nf2">+ Yeni film</button></div>`);
- [$('#nf'),$('#nf2')].forEach(b=>b&&(b.onclick=()=>filmForm()));
+ [$('#nf'),$('#nf2')].forEach(b=>b&&(b.onclick=()=>filmForm()));$('#sh')&&($('#sh').onclick=shareForm);
  document.querySelectorAll('[data-ef]').forEach(b=>b.onclick=e=>{e.preventDefault();filmForm(S.films.find(f=>f.id===b.dataset.ef))})}
 
 /* ================= form ================= */
@@ -302,7 +317,7 @@ const missing=(F,d)=>F.f.filter(([k,,,x={}])=>x.req&&(d[k]==null||d[k]==='')).ma
 function form(tur,rec){const F=FORMS[tur],v={...(rec?.veri||{})};if(!rec)F.f.forEach(([k,,,o={}])=>{if(o.def!=null)v[k]=o.def==='today'?today():o.def});
  const op=t=>S.opts.filter(o=>o.tur===t).map(o=>o.deger);
  const lists={kat:uniq([...KAT,...op('kat'),...by('gider').map(r=>r.veri.tip),...by('butce').map(r=>r.veri.ad)]),bolum:uniq([...op('bolum'),...by('gider').map(r=>r.veri.bolum)]),cariad:uniq([...op('cariad'),...by('gider').map(r=>r.veri.cari),...by('cari').map(r=>r.veri.ad)]),grup:uniq([...GRUP,...op('grup'),...by('personel').map(r=>r.veri.bolum),...by('puantaj').map(r=>r.veri.grup)])};
- const mine=!rec||rec.sahip===S.me.id||isY();
+ const mine=!VIEW&&(!rec||rec.sahip===S.me.id||isY());
  sheet(rec?esc(F.ad)+' kaydı':'Yeni '+esc(F.ad.toLocaleLowerCase('tr')),fields(F,v,lists)+(F.tot?`<div class="tot"><small>${tur==='gider'?'Toplam (KDV dahil)':'Toplam'}</small><span class="num" id="ft">0 ₺</span></div>`:''),
   {sub:rec&&rec.sahip!==S.me.id?`Giren: ${esc(rec.sahip_ad)} · ${dTR(rec.created_at)}`:'',canSave:mine,tot:F.tot,
    onDel:rec&&mine?async()=>{await DB.remove(rec.id);reload()}:null,
@@ -316,6 +331,16 @@ function filmForm(f){const F=FORMS.film;const v=f?{...f}:{tur:'Dizi',durum:'Haz�
   onDel:f?async()=>{await DB.removeFilm(f.id);route()}:null,
   onSave:async d=>{const m=missing(F,d);if(m.length){$('#fe').textContent='Eksik: '+m.join(', ');return false}
    await DB.saveFilm(f?.id,{ad:d.ad,tur:d.tur,durum:d.durum,baslangic:d.baslangic||null,bitis:d.bitis||null,not_:d.not_});route()}})}
+
+function shareForm(){const fm=sheet('Görüntüleme linki',`<div class="w ck" style="display:grid;gap:2px">${S.films.map(f=>`<label><input type="checkbox" name="f_${esc(f.id)}" checked>${esc(f.ad)}</label>`).join('')}</div>
+ <p class="note w">Seçtiğin filmlerin şu anki hali linkin içine paketlenir. Linki açan kişi hesap açmadan her şeyi görür (giderler, ekip, cariler, bütçe) ama değiştiremez. Veriler hiçbir sunucuya gitmez, linkin kendisinde durur; linki kime verirsen o görür.</p>
+ <label class="w">Link<textarea id="shl" readonly style="min-height:96px;font-size:13px" placeholder="“Link oluştur”a bas"></textarea></label><p class="note w" id="shn"></p>`,
+ {onSave:async d=>{const ids=S.films.filter(f=>d['f_'+f.id]).map(f=>f.id);if(!ids.length){$('#fe').textContent='En az bir film seç';return false}
+   const films=S.films.filter(f=>ids.includes(f.id)).map(({rol,...f})=>f);let recs=[];for(const id of ids)recs=recs.concat(await DB.list(id));
+   const url=location.origin+location.pathname+'#v='+await pack({at:now(),films,recs:recs.map(({id,film_id,tur,sahip,sahip_ad,veri,created_at})=>({id,film_id,tur,sahip,sahip_ad,veri,created_at}))});
+   const t=$('#shl');t.value=url;t.focus();t.select();let c=false;try{await navigator.clipboard.writeText(url);c=true}catch(e){}
+   $('#shn').textContent=`${films.length} film, ${recs.length} kayıt · ${Math.round(url.length/1024)} KB${c?' · Panoya kopyalandı, WhatsApp ya da e-postaya yapıştır.':' · Linki seçip kopyala.'}`;$('#fs').textContent='Yeniden oluştur';$('#fs').disabled=false;return false}});
+ $('#fs').textContent='Link oluştur'}
 
 /* ================= hesaplar ================= */
 const kalan=c=>(+c.veri.toplam||0)-by('odeme').filter(o=>o.veri.cari===c.id).reduce((s,o)=>s+(+o.veri.tutar||0),0);
@@ -419,7 +444,7 @@ V.uye=()=>{fab(null);const mem=S.members,U=S.users;const inF=u=>mem.find(m=>m.us
  document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{if(!b.dataset.c){b.dataset.c=1;b.textContent='Emin misin?';return}try{await DB.removeMember(S.film.id,b.dataset.rm);toast('Filmden çıkarıldı');reload()}catch(e){toast(e.message)}})};
 
 start().catch(e=>{console.error(e);loginView('Bağlantı kurulamadı: '+e.message)});
-}
+})();
 </script>
 </body>
 </html>
