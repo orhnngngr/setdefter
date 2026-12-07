@@ -120,7 +120,6 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .fbar{display:flex;align-items:center;gap:10px;flex:1 0 100%}.tabs{flex-wrap:wrap}.tabs>div:last-child{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:1 0 100%}.tabs a.back{padding:0;border:0;font-size:14px}
 </style>
 <script src="config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 (async()=>{
 /* ================= sabitler ================= */
@@ -196,32 +195,100 @@ function Demo(){const K='setdefter-demo';let D;try{D=JSON.parse(localStorage.get
   async opts(){return D.opts},
   async addOpt(tur,deger){if(!D.opts.some(o=>o.tur===tur&&o.deger===deger)){D.opts.push({tur,deger});save()}}}}
 
-/* ================= depolama: bulut (Supabase) ================= */
-function Bulut(){const sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey);let M=null;
- const tr=e=>{const m=(e&&e.message)||String(e);return new Error(/Invalid login/i.test(m)?'E-posta ya da şifre hatalı':/already registered/i.test(m)?'Bu e-posta zaten kayıtlı':/Password should/i.test(m)?'Şifre en az 6 karakter olmalı':/row-level security/i.test(m)?'Bu işlem için yetkin yok':m)};
- const ok=({data,error})=>{if(error)throw tr(error);return data};
- async function load(){const{data:{user}}=await sb.auth.getUser();if(!user){M=null;return null}
-  const{data}=await sb.from('profiles').select('*').eq('id',user.id).maybeSingle();
-  M={id:user.id,email:user.email,ad:data?.ad||user.email,rol:data?.rol||'beklemede'};return M}
- return{mode:'bulut',me:()=>M,init:load,
-  async signIn(email,pw){ok(await sb.auth.signInWithPassword({email:email.trim(),password:pw}));return load()},
-  async signUp(ad,email,pw){const d=ok(await sb.auth.signUp({email:email.trim(),password:pw,options:{data:{ad:ad.trim()},emailRedirectTo:location.origin+location.pathname}}));if(!d.session)return{confirm:true};return load()},
-  async signOut(){await sb.auth.signOut();M=null},
-  async films(){const F=ok(await sb.from('filmler').select('*').order('created_at',{ascending:false}));if(M.rol==='yapim')return F.map(f=>({...f,rol:'yapim'}));
-   const U=ok(await sb.from('uyeler').select('film_id,rol').eq('user_id',M.id));return F.map(f=>({...f,rol:U.find(u=>u.film_id===f.id)?.rol})).filter(f=>f.rol)},
-  async saveFilm(id,veri){id?ok(await sb.from('filmler').update(veri).eq('id',id)):ok(await sb.from('filmler').insert(veri))},
-  async removeFilm(id){ok(await sb.from('filmler').delete().eq('id',id))},
-  async members(f){return ok(await sb.from('uyeler').select('*').eq('film_id',f))},
-  async setMember(f,u,rol){ok(await sb.from('uyeler').upsert({film_id:f,user_id:u,rol},{onConflict:'film_id,user_id'}))},
-  async removeMember(f,u){ok(await sb.from('uyeler').delete().eq('film_id',f).eq('user_id',u))},
-  async list(f){return ok(await sb.from('kayitlar').select('*').eq('film_id',f).order('created_at',{ascending:false}).limit(10000))},
-  async add(f,tur,veri){ok(await sb.from('kayitlar').insert({film_id:f,tur,veri,sahip:M.id,sahip_ad:M.ad,rol:S.film?.rol}))},
-  async update(id,veri){ok(await sb.from('kayitlar').update({veri,updated_at:now()}).eq('id',id))},
-  async remove(id){ok(await sb.from('kayitlar').delete().eq('id',id))},
-  async users(){return ok(await sb.from('profiles').select('*').order('created_at'))},
-  async setRole(id,rol){ok(await sb.from('profiles').update({rol}).eq('id',id))},
-  async opts(){const{data,error}=await sb.from('secenekler').select('tur,deger').limit(10000);return error?[]:data},
-  async addOpt(tur,deger){await sb.from('secenekler').upsert({tur,deger},{onConflict:'tur,deger',ignoreDuplicates:true})}}}
+/* ================= depolama: GitHub reposu (dosyalar) =================
+   Kod reposu (public):  kullanicilar.json  → kullanıcı adı + şifreyle kilitlenmiş anahtar kutuları
+   Veri reposu (private): kisiler.json, filmler.json, secenekler.json, kayitlar/<film>/<kişi>.json */
+const enc8=new TextEncoder(),dec8=new TextDecoder();
+const b64e=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+const b64d=s=>Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function pwKey(pw,salt,iter){const k=await crypto.subtle.importKey('raw',enc8.encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function seal(key,bytes){const iv=crypto.getRandomValues(new Uint8Array(12));return{iv:b64e(iv),ct:b64e(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes)))}}
+async function unseal(key,box){return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(box.iv)},key,b64d(box.ct)))}
+const ITER=310000;
+async function userBox(teamRaw,pw){const salt=crypto.getRandomValues(new Uint8Array(16));const k=await pwKey(pw,salt,ITER);return{salt:b64e(salt),iter:ITER,...await seal(k,teamRaw)}}
+const teamKey=raw=>crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+
+function GH(){const G=CFG.github,O=G.owner,KR=G.kodRepo,VR=G.veriRepo,API='https://api.github.com';
+ let tok=null,team=null,M=null,films=[],recIdx={};
+ try{const s=JSON.parse(sessionStorage.getItem('sd-gh')||'null');if(s){tok=s.t;team=s.k;M=s.m}}catch(e){}
+ const keep=()=>{try{sessionStorage.setItem('sd-gh',JSON.stringify({t:tok,k:team,m:M}))}catch(e){}};
+ const hdr=()=>({Accept:'application/vnd.github+json',...(tok?{Authorization:'Bearer '+tok}:{})});
+ async function err(r){let m='';try{m=(await r.json()).message||''}catch(e){}
+  if(r.status===401)return new Error('GitHub anahtarı geçersiz ya da süresi dolmuş. Yapım “Kullanıcılar” ekranından anahtarı yenilemeli.');
+  if(r.status===403&&/rate limit/i.test(m))return new Error('GitHub istek sınırı doldu, birkaç dakika sonra tekrar dene.');
+  if(r.status===403||r.status===404)return new Error('Anahtarın bu repoya erişimi yok. Token ayarlarında setdefter ve setdefter-veri seçili, Contents: Read and write olmalı.');
+  return new Error('GitHub hatası ('+r.status+') '+m)}
+ const url=(repo,path)=>`${API}/repos/${O}/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`;
+ async function get(repo,path){const r=await fetch(url(repo,path)+'?t='+Date.now(),{headers:hdr(),cache:'no-store'});
+  if(r.status===404)return{data:null,sha:null};if(!r.ok)throw await err(r);const j=await r.json();return{data:JSON.parse(dec8.decode(b64d(j.content))),sha:j.sha}}
+ async function put(repo,path,data,sha,msg){const r=await fetch(url(repo,path),{method:'PUT',headers:{...hdr(),'Content-Type':'application/json'},
+   body:JSON.stringify({message:msg||'SetDefter: '+path,content:b64e(enc8.encode(JSON.stringify(data,null,1))),...(sha?{sha}:{})})});
+  if(r.status===409||r.status===422){const e=new Error('Kayıt çakıştı');e.conflict=true;throw e}if(!r.ok)throw await err(r);return(await r.json()).content.sha}
+ async function mod(repo,path,fn,def,msg){for(let i=0;i<5;i++){const{data,sha}=await get(repo,path);const nd=fn(data??JSON.parse(JSON.stringify(def)));
+  try{await put(repo,path,nd,sha,msg);return nd}catch(e){if(!e.conflict)throw e;await sleep(500*(i+1)+Math.random()*300)}}throw new Error('Aynı anda çok kişi yazıyor, tekrar dene')}
+ async function dir(repo,path){const r=await fetch(url(repo,path)+'?t='+Date.now(),{headers:hdr(),cache:'no-store'});if(r.status===404)return[];if(!r.ok)throw await err(r);return(await r.json()).filter(x=>x.type==='file'&&x.name.endsWith('.json'))}
+ async function del(repo,path,sha,msg){const r=await fetch(url(repo,path),{method:'DELETE',headers:{...hdr(),'Content-Type':'application/json'},body:JSON.stringify({message:msg||'SetDefter: sil '+path,sha})});if(!r.ok&&r.status!==404)throw await err(r)}
+ // Kullanıcı dosyası giriş öncesi okunur: önce GitHub API (anahtarsız), olmazsa sitenin kendi kopyası
+ async function usersFile(){try{const t=tok;tok=null;const x=await get(KR,'kullanicilar.json');tok=t;if(x.data)return x}catch(e){}
+  try{const r=await fetch('kullanicilar.json?t='+Date.now(),{cache:'no-store'});if(r.ok)return{data:await r.json(),sha:null}}catch(e){}return{data:null,sha:null}}
+ const needY=()=>{if(M?.rol!=='yapim')throw new Error('Bu işlem için Yapım yetkisi gerekli')};
+ const frol=f=>M?.rol==='yapim'?'yapim':(f.uyeler||{})[M?.id]||null;
+ async function loadFilms(){films=(await get(VR,'filmler.json')).data||[];return films}
+ async function teamRawKey(){return b64d(team)}
+ async function boxFor(pw){return userBox(await teamRawKey(),pw)}
+ return{mode:'github',me:()=>M,
+  async init(){if(!tok||!M)return null;try{const K=(await get(VR,'kisiler.json')).data||[];const k=K.find(x=>x.id===M.id);if(!k){this.signOut();return null}M={id:k.id,ad:k.ad,email:k.u,rol:k.rol};keep();return M}catch(e){if(/anahtar/i.test(e.message)){this.signOut();return null}throw e}},
+  async needsSetup(){const{data}=await usersFile();return !data||!data.users||!data.users.length},
+  async signIn(u,pw){u=u.trim().toLocaleLowerCase('tr');const{data}=await usersFile();if(!data)throw new Error('Sistem henüz kurulmamış');
+   const x=(data.users||[]).find(v=>v.u===u);if(!x)throw new Error('Kullanıcı adı ya da şifre hatalı');
+   let raw;try{raw=await unseal(await pwKey(pw,b64d(x.salt),x.iter),x)}catch(e){throw new Error('Kullanıcı adı ya da şifre hatalı')}
+   const tk=await teamKey(raw);tok=dec8.decode(await unseal(tk,data.token));team=b64e(raw);
+   const K=(await get(VR,'kisiler.json')).data||[];const k=K.find(v=>v.id===x.id);if(!k){tok=null;throw new Error('Bu kullanıcı silinmiş')}
+   M={id:k.id,ad:k.ad,email:k.u,rol:k.rol};keep();return M},
+  async signOut(){tok=null;team=null;M=null;try{sessionStorage.removeItem('sd-gh')}catch(e){}},
+  async setup({token,ad,u,pw}){u=u.trim().toLocaleLowerCase('tr');tok=token.trim();
+   const t1=await fetch(`${API}/repos/${O}/${VR}`,{headers:hdr()});if(!t1.ok)throw await err(t1);
+   const t2=await fetch(`${API}/repos/${O}/${KR}`,{headers:hdr()});if(!t2.ok)throw await err(t2);
+   if((await t1.json()).private!==true)throw new Error(`${VR} reposu Private olmalı; veriler orada duracak.`);
+   const{data:ex}=await get(KR,'kullanicilar.json');if(ex&&ex.users&&ex.users.length)throw new Error('Sistem zaten kurulmuş, giriş yap.');
+   const raw=crypto.getRandomValues(new Uint8Array(32));team=b64e(raw);const id=uid();
+   await mod(VR,'kisiler.json',()=>[{id,u,ad:ad.trim(),rol:'yapim',created_at:now()}],[],'SetDefter: kurulum');
+   await mod(VR,'filmler.json',d=>d,[],'SetDefter: kurulum');await mod(VR,'secenekler.json',d=>d,[],'SetDefter: kurulum');
+   const tokenBox=await seal(await teamKey(raw),enc8.encode(tok));
+   const box=await userBox(raw,pw);await mod(KR,'kullanicilar.json',()=>({v:1,token:tokenBox,users:[{id,u,...box}]}),{},'SetDefter: kurulum');
+   M={id,ad:ad.trim(),email:u,rol:'yapim'};keep();return M},
+  async films(){await loadFilms();return films.map(f=>({...f,rol:frol(f)})).filter(f=>f.rol).sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||''))},
+  async saveFilm(id,veri){needY();await mod(VR,'filmler.json',d=>{if(id){const f=d.find(x=>x.id===id);if(f)Object.assign(f,veri)}else d.push({id:uid(),...veri,uyeler:{},created_at:now()});return d},[],'SetDefter: film '+(veri.ad||''))},
+  async removeFilm(id){needY();await mod(VR,'filmler.json',d=>d.filter(f=>f.id!==id),[],'SetDefter: film sil');for(const f of await dir(VR,'kayitlar/'+id))await del(VR,'kayitlar/'+id+'/'+f.name,f.sha)},
+  async members(f){const x=films.find(y=>y.id===f)||(await loadFilms()).find(y=>y.id===f);return Object.entries(x?.uyeler||{}).map(([user_id,rol])=>({film_id:f,user_id,rol}))},
+  async setMember(f,u,rol){needY();await mod(VR,'filmler.json',d=>{const x=d.find(y=>y.id===f);if(x){x.uyeler=x.uyeler||{};x.uyeler[u]=rol}return d},[],'SetDefter: ekip');await loadFilms()},
+  async removeMember(f,u){needY();await mod(VR,'filmler.json',d=>{const x=d.find(y=>y.id===f);if(x&&x.uyeler)delete x.uyeler[u];return d},[],'SetDefter: ekip');await loadFilms()},
+  async list(f){const fm=films.find(y=>y.id===f)||(await loadFilms()).find(y=>y.id===f);const r=fm&&frol(fm);if(!r)return[];
+   let out=[];if(r==='yapim'){const F=await dir(VR,'kayitlar/'+f);const parts=await Promise.all(F.map(x=>get(VR,'kayitlar/'+f+'/'+x.name)));parts.forEach(p=>out=out.concat(p.data||[]))}
+   else out=(await get(VR,`kayitlar/${f}/${M.id}.json`)).data||[];
+   out.forEach(x=>recIdx[x.id]=x);return out.sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||''))},
+  async add(f,tur,veri){const fm=films.find(y=>y.id===f);const r=fm&&frol(fm);if(!r||!YAZAR[r].includes(tur))throw new Error('Bu başlığa yazma yetkin yok');
+   const rec={id:uid(),film_id:f,tur,sahip:M.id,sahip_ad:M.ad,rol:r,veri,created_at:now()};
+   await mod(VR,`kayitlar/${f}/${M.id}.json`,d=>{d.push(rec);return d},[],`SetDefter: ${M.ad} ${tur} ekledi`)},
+  async update(id,veri){const x=recIdx[id];if(!x)throw new Error('Kayıt bulunamadı, sayfayı yenile');if(x.sahip!==M.id&&M.rol!=='yapim'&&frol(films.find(f=>f.id===x.film_id)||{})!=='yapim')throw new Error('Yetki yok');
+   await mod(VR,`kayitlar/${x.film_id}/${x.sahip}.json`,d=>{const r=d.find(y=>y.id===id);if(r){r.veri=veri;r.updated_at=now()}return d},[],`SetDefter: ${M.ad} düzenledi`)},
+  async remove(id){const x=recIdx[id];if(!x)return;await mod(VR,`kayitlar/${x.film_id}/${x.sahip}.json`,d=>d.filter(y=>y.id!==id),[],`SetDefter: ${M.ad} sildi`)},
+  async users(){const K=(await get(VR,'kisiler.json')).data||[];return K.map(k=>({id:k.id,ad:k.ad,email:k.u,rol:k.rol,created_at:k.created_at}))},
+  async setRole(id,rol){needY();await mod(VR,'kisiler.json',d=>{const k=d.find(x=>x.id===id);if(k)k.rol=rol;return d},[],'SetDefter: rol')},
+  async opts(){try{return(await get(VR,'secenekler.json')).data||[]}catch(e){return[]}},
+  async addOpt(tur,deger){await mod(VR,'secenekler.json',d=>{if(!d.some(o=>o.tur===tur&&o.deger===deger))d.push({tur,deger});return d},[],'SetDefter: liste')},
+  async createUser({ad,u,pw,rol}){needY();u=u.trim().toLocaleLowerCase('tr');if(!/^[a-z0-9._çğıöşü-]{3,30}$/.test(u))throw new Error('Kullanıcı adı 3-30 karakter; harf, rakam, nokta ya da tire olmalı');
+   const K=(await get(VR,'kisiler.json')).data||[];if(K.some(k=>k.u===u))throw new Error('Bu kullanıcı adı zaten var');const id=uid(),box=await boxFor(pw);
+   await mod(KR,'kullanicilar.json',d=>{d.users.push({id,u,...box});return d},{v:1,users:[]},'SetDefter: kullanıcı '+u);
+   await mod(VR,'kisiler.json',d=>{d.push({id,u,ad:ad.trim(),rol:rol||'uye',created_at:now()});return d},[],'SetDefter: kullanıcı '+u)},
+  async resetPassword(id,pw){if(id!==M.id)needY();const box=await boxFor(pw);await mod(KR,'kullanicilar.json',d=>{const x=d.users.find(v=>v.id===id);if(x)Object.assign(x,box);return d},{v:1,users:[]},'SetDefter: şifre')},
+  async removeUser(id){needY();if(id===M.id)throw new Error('Kendini silemezsin');
+   await mod(KR,'kullanicilar.json',d=>{d.users=d.users.filter(v=>v.id!==id);return d},{v:1,users:[]},'SetDefter: kullanıcı sil');
+   await mod(VR,'kisiler.json',d=>d.filter(k=>k.id!==id),[],'SetDefter: kullanıcı sil');
+   await mod(VR,'filmler.json',d=>{d.forEach(f=>{if(f.uyeler)delete f.uyeler[id]});return d},[],'SetDefter: kullanıcı sil')},
+  async renewToken(newTok){needY();const old=tok;tok=newTok.trim();const t=await fetch(`${API}/repos/${O}/${VR}`,{headers:hdr()});if(!t.ok){const e=await err(t);tok=old;throw e}
+   const box=await seal(await teamKey(await teamRawKey()),enc8.encode(tok));await mod(KR,'kullanicilar.json',d=>{d.token=box;return d},{v:1,users:[]},'SetDefter: anahtar yenilendi');keep()}}}
 
 /* ================= görüntüleme linki (salt okunur anlık görüntü) ================= */
 const b64u={enc:u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')},
@@ -237,7 +304,7 @@ let SNAP=null;
 try{if(location.hash.startsWith('#v='))SNAP=await unpack(location.hash.slice(3)),sessionStorage.setItem('sd-snap',JSON.stringify(SNAP)),history.replaceState(null,'',location.pathname);
  else if(sessionStorage.getItem('sd-snap')&&location.hash!=='#cik')SNAP=JSON.parse(sessionStorage.getItem('sd-snap'))}catch(e){SNAP=null;console.error(e)}
 const VIEW=!!SNAP;
-const DB=VIEW?Snap(SNAP):(CFG.supabaseUrl&&CFG.supabaseKey&&window.supabase)?Bulut():Demo();
+const DB=VIEW?Snap(SNAP):(CFG.github&&CFG.github.owner)?GH():Demo();
 if(VIEW){const d=$('#demo');d.innerHTML=`Görüntüleme linki · ${esc(new Date(SNAP.at).toLocaleString('tr-TR',{dateStyle:'medium',timeStyle:'short'}))} itibarıyla anlık görüntü. Salt okunur; sonraki girişler bu linke yansımaz.`;d.hidden=false}
 if(!VIEW)$('#demo').hidden=DB.mode!=='demo';
 
@@ -250,7 +317,8 @@ const gY=()=>S.me&&S.me.rol==='yapim';
 const M=()=>$('#main');
 
 /* ================= giriş ================= */
-function loginView(msg){$('#tabs').innerHTML='';$('#who').innerHTML='';$('#fab').hidden=true;
+async function loginView(msg){$('#tabs').innerHTML='';$('#who').innerHTML='';$('#fab').hidden=true;
+ if(DB.mode==='github'){M().innerHTML='<div class="card empty"><h2>Yükleniyor…</h2></div>';let ns=false;try{ns=await DB.needsSetup()}catch(e){}return ns?setupView():ghLogin(msg)}
  M().innerHTML=`<div class="login"><h1>Sete giriş</h1><p class="note">${esc(CFG.proje||'SetDefter')} · Herkes kendi filminde, kendi başlığına kendi kaydını girer.</p>
  <div class="seg" style="margin-top:16px"><button data-m="in" class="on">Giriş yap</button><button data-m="up">Hesap oluştur</button></div>
  <form id="lf" novalidate><label data-up hidden>Ad soyad<input name="ad" autocomplete="name"></label><label>E-posta<input name="email" type="email" autocomplete="email" required></label>
@@ -264,8 +332,25 @@ function loginView(msg){$('#tabs').innerHTML='';$('#who').innerHTML='';$('#fab')
   $('#lb').disabled=true;try{const r=mode==='up'?await DB.signUp(d.ad,d.email,d.pw):await DB.signIn(d.email,d.pw);
    if(r&&r.confirm){loginView('E-postana gelen onay linkine tıkla, sonra giriş yap.');return}start()}catch(x){er.textContent=x.message;$('#lb').disabled=false}}}
 
-function whoBar(){if(VIEW){$('#who').innerHTML=`<span><b>Görüntüleme</b>salt okunur</span>`;return}$('#who').innerHTML=`<span><b>${esc(S.me.ad)}</b>${esc(S.film?FROL[S.film.rol]:GROL[S.me.rol])}</span><button id="out">Çıkış</button>`;
+function whoBar(){if(VIEW){$('#who').innerHTML=`<span><b>Görüntüleme</b>salt okunur</span>`;return}$('#who').innerHTML=`<span><b>${esc(S.me.ad)}</b>${esc(S.film?FROL[S.film.rol]:GROL[S.me.rol])}</span>${DB.mode==='github'?'<button id="rl" title="Yenile">↻</button><button id="pwb">Şifre</button>':''}<button id="out">Çıkış</button>`;
+ $('#rl')&&($('#rl').onclick=()=>route());$('#pwb')&&($('#pwb').onclick=()=>pwForm(S.me));
  $('#out').onclick=async()=>{await DB.signOut();S.me=null;S.film=null;location.hash='';loginView()}}
+function ghLogin(msg){M().innerHTML=`<div class="login"><h1>Sete giriş</h1><p class="note">${esc(CFG.proje||'SetDefter')} · Kullanıcı adını ve şifreni Yapım ofisi verir.</p>
+ <form id="lf" novalidate><label>Kullanıcı adı<input name="u" autocomplete="username" autocapitalize="none" required></label><label>Şifre<input name="pw" type="password" autocomplete="current-password" required></label>
+ <div class="err" id="le">${esc(msg||'')}</div><button class="btn rec" id="lb">Giriş yap</button><p class="note">Şifreni unuttuysan Yapım ofisinden sıfırlamasını iste.</p></form></div>`;
+ const f=$('#lf');f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f)),er=$('#le');if(!d.u||!d.pw)return er.textContent='Kullanıcı adı ve şifre gerekli';
+  $('#lb').disabled=true;$('#lb').textContent='Kontrol ediliyor…';try{await DB.signIn(d.u,d.pw);start()}catch(x){er.textContent=x.message;$('#lb').disabled=false;$('#lb').textContent='Giriş yap'}};setTimeout(()=>f.querySelector('input').focus(),50)}
+function setupView(){M().innerHTML=`<div class="login" style="max-width:520px"><h1>İlk kurulum</h1><p class="note">Bir kere yapılır. Senin hesabın Yapım (tüm filmlerin yöneticisi) olur, diğer kullanıcıları sonra sen açarsın.</p>
+ <form id="sf" novalidate><label>GitHub anahtarı (github_pat_…)<input name="token" type="password" autocomplete="off" required></label>
+ <p class="note" style="margin:-4px 0 4px">Anahtar, senin şifrenle kilitlenip saklanır; açık hâli hiçbir yere yazılmaz.</p>
+ <label>Ad soyad<input name="ad" autocomplete="name" required></label><label>Kullanıcı adı<input name="u" autocapitalize="none" placeholder="orhan" required></label>
+ <label>Şifre (en az 8 karakter)<input name="pw" type="password" autocomplete="new-password" required></label><label>Şifre tekrar<input name="pw2" type="password" autocomplete="new-password" required></label>
+ <div class="err" id="se"></div><button class="btn rec" id="sb">Kur ve giriş yap</button></form></div>`;
+ const f=$('#sf');f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f)),er=$('#se');
+  if(!/^(github_pat_|ghp_)/.test(d.token.trim()))return er.textContent='Anahtar github_pat_ ile başlamalı';if(!d.ad.trim()||!d.u.trim())return er.textContent='Ad ve kullanıcı adı gerekli';
+  if(d.pw.length<8)return er.textContent='Şifre en az 8 karakter olmalı';if(d.pw!==d.pw2)return er.textContent='Şifreler aynı değil';
+  $('#sb').disabled=true;$('#sb').textContent='Kuruluyor…';try{await DB.setup(d);start()}catch(x){er.textContent=x.message;$('#sb').disabled=false;$('#sb').textContent='Kur ve giriş yap'}}}
+
 async function start(){S.me=await DB.init();if(!S.me)return loginView();await route()}
 
 /* ================= yönlendirme: #  |  #film/<id>/<başlık> ================= */
@@ -276,22 +361,41 @@ async function route(){if(!S.me)return;const p=location.hash.slice(1).split('/')
   const B=BASLIK.filter(b=>b.roller.includes(f.rol)&&(!b.global||gY()));S.view=B.some(b=>b.k===p[2])?p[2]:B[0].k;
   $('#tabs').innerHTML=`<div class="fbar" style="padding-top:2px"><a class="back" href="#">‹ Filmler</a><span class="fname">${esc(f.ad)}</span></div><div style="display:flex;gap:4px">${B.map(b=>`<a href="#film/${f.id}/${b.k}" data-v="${b.k}" class="${b.k===S.view?'on':''}">${b.ad}</a>`).join('')}</div>`;
   whoBar();await reload()}
+ else if(p[0]==='kullanicilar'&&gY()){S.film=null;whoBar();$('#tabs').innerHTML='<div class="fbar"><a class="back" href="#">‹ Filmler</a><span class="fname">Kullanıcılar</span></div>';usersView()}
  else{S.film=null;S.R=[];whoBar();$('#tabs').innerHTML='';homeView()}}
 window.addEventListener('hashchange',route);
 async function reload(){if(!S.film)return;try{S.R=await DB.list(S.film.id);if(gY()){S.members=await DB.members(S.film.id);S.users=await DB.users()}}catch(e){toast(e.message)}draw()}
-if(DB.mode==='bulut')setInterval(()=>{if(S.film&&document.visibilityState==='visible'&&!document.querySelector('.ov'))reload()},30000);
+if(false)setInterval(()=>{if(S.film&&document.visibilityState==='visible'&&!document.querySelector('.ov'))reload()},30000);
 
 /* ================= ana sayfa: filmler ================= */
 function homeView(){$('#fab').hidden=!gY();$('#fab').textContent='+ Yeni film';$('#fab').onclick=()=>filmForm();
  const bek=S.users.filter(u=>u.rol==='beklemede');
  if(!gY()&&!S.films.length){M().innerHTML=`<div class="card empty" style="max-width:560px;margin:8vh auto"><h2>Henüz bir filme eklenmedin</h2><p>Yapım ofisi seni bir filme ekleyip başlığını (Reji, Plato ya da Muhasebe) seçtiğinde film burada açılır.</p><button class="btn ghost" id="rf">Tekrar kontrol et</button></div>`;$('#rf').onclick=route;return}
- M().innerHTML=`<div class="vh"><div><h1>Filmler</h1><p>${gY()?'Tüm projeler. Bir filme girince altındaki başlıklar açılır.':'Çalıştığın projeler.'}</p></div><div class="act">${gY()&&S.films.length?'<button class="btn ghost" id="sh">Görüntüleme linki</button>':''}${gY()?'<button class="btn rec" id="nf">+ Yeni film</button>':''}</div></div>`+
+ M().innerHTML=`<div class="vh"><div><h1>Filmler</h1><p>${gY()?'Tüm projeler. Bir filme girince altındaki başlıklar açılır.':'Çalıştığın projeler.'}</p></div><div class="act">${gY()&&DB.createUser?'<a class="btn ghost" href="#kullanicilar">Kullanıcılar</a>':''}${gY()&&S.films.length?'<button class="btn ghost" id="sh">Görüntüleme linki</button>':''}${gY()?'<button class="btn rec" id="nf">+ Yeni film</button>':''}</div></div>`+
  (gY()&&bek.length?`<div class="card" style="border-color:var(--rec);margin-bottom:14px"><b>${bek.length} kişi bir filme eklenmeyi bekliyor</b><div class="note">${bek.map(u=>esc(u.ad)).join(', ')} · Filmin içinde “Film ekibi” sekmesinden ekle.</div></div>`:'')+
  (S.films.length?`<div class="films">${S.films.map(f=>`<a class="card film" href="#film/${esc(f.id)}"><div class="ft"><span class="pill">${esc(f.tur||'Proje')}</span><span class="pill ${f.durum==='Çekimde'?'on':''}">${esc(f.durum||'')}</span></div><h2>${esc(f.ad)}</h2>
   <div class="note">${f.baslangic?dTR(f.baslangic)+(f.bitis?' – '+dTR(f.bitis):''):'Tarih girilmedi'}</div><div class="ft"><span class="note">Senin rolün:</span><b style="font-size:14px">${esc(FROL[f.rol])}</b>${gY()?`<button class="btn ghost sm" data-ef="${esc(f.id)}" style="margin-left:auto">Düzenle</button>`:''}</div></a>`).join('')}</div>`
  :`<div class="card empty"><h2>İlk filmi aç</h2><p>Her film kendi gideri, ekibi, carileri ve bütçesiyle ayrı tutulur. Kişileri filme ekleyip rollerini sen seçersin.</p><button class="btn rec" id="nf2">+ Yeni film</button></div>`);
  [$('#nf'),$('#nf2')].forEach(b=>b&&(b.onclick=()=>filmForm()));$('#sh')&&($('#sh').onclick=shareForm);
  document.querySelectorAll('[data-ef]').forEach(b=>b.onclick=e=>{e.preventDefault();filmForm(S.films.find(f=>f.id===b.dataset.ef))})}
+
+/* ================= kullanıcılar (Yapım) ================= */
+function usersView(){$('#fab').hidden=false;$('#fab').textContent='+ Kullanıcı ekle';$('#fab').onclick=()=>userForm();
+ M().innerHTML=`<div class="vh"><div><h1>Kullanıcılar</h1><p>Sisteme kim giriş yapabilir? Kullanıcıyı burada açarsın, filmlere “Film ekibi” sekmesinden eklersin.</p></div><div class="act"><button class="btn rec" id="nu">+ Kullanıcı ekle</button></div></div>
+ <div class="card" style="padding:4px 14px"><table class="stack"><thead><tr><th>Ad</th><th>Kullanıcı adı</th><th>Yetki</th><th>Filmleri</th><th></th></tr></thead><tbody>${S.users.map(u=>{const fs=S.films.filter(f=>u.rol==='yapim'||(f.uyeler||{})[u.id]);
+  return `<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td>${u.rol==='yapim'?'<span class="pill on">Yapım · tüm filmler</span>':'Ekip üyesi'}</td><td>${u.rol==='yapim'?'Hepsi':fs.map(f=>esc(f.ad)+' ('+esc(FROL[f.uyeler[u.id]])+')').join(', ')||'<span class="pill w">Filme eklenmedi</span>'}</td>
+  <td class="r"><button class="btn ghost sm" data-pw="${esc(u.id)}">Şifre sıfırla</button>${u.id!==S.me.id?` <button class="btn ghost sm" data-del="${esc(u.id)}">Sil</button>`:''}</td></tr>`}).join('')}</tbody></table></div>
+ <div class="card sec"><h2 class="h2">GitHub anahtarı</h2><p class="note" style="font-size:15px">Anahtarın süresi dolunca (ya da değiştirmek istersen) yenisini buraya yapıştır. Kullanıcıların şifreleri değişmez.</p><div class="filt"><input type="password" id="nt" placeholder="github_pat_…" autocomplete="off"><button class="btn ghost" id="ntb">Anahtarı yenile</button></div></div>`;
+ $('#nu').onclick=()=>userForm();
+ document.querySelectorAll('[data-pw]').forEach(b=>b.onclick=()=>pwForm(S.users.find(u=>u.id===b.dataset.pw)));
+ document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!b.dataset.c){b.dataset.c=1;b.textContent='Emin misin?';b.className='btn rec sm';return}b.disabled=true;try{await DB.removeUser(b.dataset.del);toast('Kullanıcı silindi');route()}catch(e){toast(e.message);b.disabled=false}});
+ $('#ntb').onclick=async()=>{const v=$('#nt').value;if(!v.trim())return;$('#ntb').disabled=true;try{await DB.renewToken(v);$('#nt').value='';toast('Anahtar yenilendi')}catch(e){toast(e.message)}$('#ntb').disabled=false}}
+function userForm(){sheet('Yeni kullanıcı',`<label class="w">Ad soyad<input name="ad" required></label><label>Kullanıcı adı<input name="u" autocapitalize="none" placeholder="ali.yilmaz" required></label><label>Geçici şifre<input name="pw" type="text" autocomplete="off" required></label>
+ <label class="w">Yetki<select name="rol"><option value="uye">Ekip üyesi (eklendiği filmlerde kendi başlığı)</option><option value="yapim">Yapım (tüm filmler, kullanıcı yönetimi)</option></select></label>
+ <p class="note w">Kullanıcı adını ve geçici şifreyi kişiye sen ilet. Kişi girdikten sonra sağ üstteki “Şifre” ile değiştirebilir.</p>`,
+ {onSave:async d=>{if(!d.ad||!d.u)return $('#fe').textContent='Ad ve kullanıcı adı gerekli',false;if((d.pw||'').length<6)return $('#fe').textContent='Şifre en az 6 karakter olmalı',false;$('#fe').textContent='Kaydediliyor…';await DB.createUser(d);route()}})}
+function pwForm(u){if(!u)return;const self=u.id===S.me.id;sheet(self?'Şifremi değiştir':esc(u.ad)+' · şifre sıfırla',`<label class="w">Yeni şifre<input name="pw" type="${self?'password':'text'}" autocomplete="new-password" required></label>${self?'<label class="w">Yeni şifre tekrar<input name="pw2" type="password" autocomplete="new-password" required></label>':'<p class="note w">Yeni şifreyi kişiye sen ilet.</p>'}`,
+ {onSave:async d=>{if((d.pw||'').length<(self?8:6))return $('#fe').textContent=`Şifre en az ${self?8:6} karakter olmalı`,false;if(self&&d.pw!==d.pw2)return $('#fe').textContent='Şifreler aynı değil',false;$('#fe').textContent='Kaydediliyor…';await DB.resetPassword(u.id,d.pw)}})}
 
 /* ================= form ================= */
 function sheet(title,html,{onSave,onDel,sub,canSave=true,tot}={}){
@@ -434,11 +538,11 @@ V.uye=()=>{fab(null);const mem=S.members,U=S.users;const inF=u=>mem.find(m=>m.us
  const list=U.filter(u=>u.rol!=='yapim'&&inF(u)),out=U.filter(u=>u.rol!=='yapim'&&!inF(u)),yap=U.filter(u=>u.rol==='yapim');
  const sel=(u,r)=>`<select data-m="${esc(u.id)}" style="min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 8px">${r?'':'<option value="">Başlık seç…</option>'}${Object.entries(FROL).map(([k,l])=>`<option value="${k}"${r===k?' selected':''}>${l}</option>`).join('')}</select>`;
  M().innerHTML=head('Film ekibi',`“${esc(S.film.ad)}” filminde kim hangi başlığa giriş yapar`)+
- `<div class="card" style="padding:4px 14px"><table class="stack"><thead><tr><th>Ad</th><th>E-posta</th><th class="r">Kayıt</th><th>Bu filmdeki başlığı</th><th></th></tr></thead><tbody>
+ `<div class="card" style="padding:4px 14px"><table class="stack"><thead><tr><th>Ad</th><th>Kullanıcı</th><th class="r">Kayıt</th><th>Bu filmdeki başlığı</th><th></th></tr></thead><tbody>
  ${yap.map(u=>`<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td class="r">${S.R.filter(r=>r.sahip===u.id).length}</td><td><span class="pill on">Yapım · tüm filmler</span></td><td></td></tr>`).join('')}
  ${list.map(u=>`<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td class="r">${S.R.filter(r=>r.sahip===u.id).length}</td><td>${sel(u,inF(u).rol)}</td><td class="r"><button class="btn ghost sm" data-rm="${esc(u.id)}">Filmden çıkar</button></td></tr>`).join('')}</tbody></table></div>
- <div class="card sec"><h2 class="h2">Filme kişi ekle</h2>${out.length?`<table class="stack"><thead><tr><th>Ad</th><th>E-posta</th><th>Durum</th><th>Başlık ver</th></tr></thead><tbody>${out.map(u=>`<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td>${u.rol==='beklemede'?'<span class="pill on">Yeni kayıt</span>':'<span class="pill">Başka filmde</span>'}</td><td>${sel(u,'')}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Eklenecek kimse yok.</p>'}
- <p class="note" style="font-size:15px;margin-top:12px">Yeni kişi siteyi açıp <b>Hesap oluştur</b> der, burada “Yeni kayıt” olarak görünür. Başlığını seçtiğin an bu film onun ekranında açılır. Aynı kişiye başka filmde farklı başlık verebilirsin.${DB.mode==='demo'?' <b>Demo modunda</b> hesaplar bu cihazda tutulur; denemek için aynı cihazdan çıkış yapıp ikinci bir hesap açabilirsin.':''}</p>
+ <div class="card sec"><h2 class="h2">Filme kişi ekle</h2>${out.length?`<table class="stack"><thead><tr><th>Ad</th><th>Kullanıcı</th><th>Durum</th><th>Başlık ver</th></tr></thead><tbody>${out.map(u=>`<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td>${u.rol==='beklemede'?'<span class="pill on">Yeni kayıt</span>':'<span class="pill">Başka filmde</span>'}</td><td>${sel(u,'')}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Eklenecek kimse yok.</p>'}
+ <p class="note" style="font-size:15px;margin-top:12px">${DB.mode==='github'?'Listede olmayan biri için önce Filmler sayfasındaki <b>Kullanıcılar</b> ekranından kullanıcı aç, sonra burada başlığını seç.':'Yeni kişi siteyi açıp <b>Hesap oluştur</b> der, burada “Yeni kayıt” olarak görünür; başlığını seçtiğin an film onun ekranında açılır.'} Aynı kişiye başka filmde farklı başlık verebilirsin.</p>
  <div class="note" style="margin-top:10px;font-size:14px;display:grid;gap:6px"><div><b>Yapımcı:</b> bu filmdeki her şey</div><div><b>Set / Reji:</b> giderler</div><div><b>Sanat / Plato:</b> ekip ve haftalık puantaj</div><div><b>Muhasebe:</b> cariler ve ödemeler</div></div></div>`;
  document.querySelectorAll('[data-m]').forEach(s=>s.onchange=async()=>{if(!s.value)return;try{await DB.setMember(S.film.id,s.dataset.m,s.value);toast('Başlık verildi');reload()}catch(e){toast(e.message)}});
  document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{if(!b.dataset.c){b.dataset.c=1;b.textContent='Emin misin?';return}try{await DB.removeMember(S.film.id,b.dataset.rm);toast('Filmden çıkarıldı');reload()}catch(e){toast(e.message)}})};

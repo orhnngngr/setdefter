@@ -1,6 +1,6 @@
 # SetDefter
 
-Film setleri için kayıt sistemi. En üstte **filmler** var, her filmin altında kendi başlıkları açılıyor. Herkes kendi hesabıyla giriş yapıyor ve sadece kendisine verilen filmde, kendi başlığına kayıt giriyor.
+Film setleri için kayıt sistemi. En üstte **filmler** var, her filmin altında kendi başlıkları açılıyor. Herkes kendi kullanıcı adı ve şifresiyle giriş yapıyor ve sadece eklendiği filmde, kendi başlığına kayıt giriyor.
 
 | Film rolü | Başlık | Görür |
 |---|---|---|
@@ -9,23 +9,26 @@ Film setleri için kayıt sistemi. En üstte **filmler** var, her filmin altınd
 | Sanat / Plato | Ekip & Puantaj | Kendi girdiklerini |
 | Muhasebe | Cariler & Ödemeler | Kendi girdiklerini |
 
-İlk açılan hesap genel **Yapım** olur: film açar, her filmi görür, kişileri filmlere ekler ("Film ekibi" sekmesi). Aynı kişi farklı filmlerde farklı rollerde olabilir. Sonradan kaydolanlar bir filme eklenene kadar bekler.
+## Veriler nerede?
 
-## Çalışma modları
+Her şey GitHub'da, dosya olarak:
 
-- **Demo (şu an):** `config.js` boş. Veriler sadece açan cihazın tarayıcısında durur. Ekranları ve akışı denemek içindir.
-- **Bulut:** Veritabanı bağlanınca herkes aynı veriye yazar.
+- **Bu repo (public):** site + `kullanicilar.json`. Bu dosyada sadece kullanıcı adları ve her kullanıcının şifresiyle kilitlenmiş giriş kutusu var. Şifreler ve GitHub anahtarı açık hâlde hiçbir yerde durmaz.
+- **`setdefter-veri` (private):** `kisiler.json`, `filmler.json`, `secenekler.json` ve `kayitlar/<film>/<kişi>.json`. Herkes kendi dosyasına yazar, aynı anda girişlerde birbirinin kaydını ezmez. Her kayıt GitHub'da bir commit olarak geçmişte görünür.
 
-## Veritabanını bağlama (Supabase, ücretsiz katman yeterli)
+## Kurulum (bir kere)
 
-1. supabase.com üzerinde yeni bir proje aç.
-2. **SQL Editor** › New query › `schema.sql` dosyasının tamamını yapıştır › **Run**.
-3. **Project Settings › API** sayfasından `Project URL` ve `anon public` anahtarını kopyala.
-4. `config.js` içinde `supabaseUrl` ve `supabaseKey` alanlarını doldur, commit et.
-5. İstersen **Authentication › Providers › Email** altında "Confirm email" seçeneğini kapat. Böylece kişiler e-posta onayı beklemeden girer.
+1. `setdefter-veri` adında **Private** bir repo aç (README ile).
+2. https://github.com/settings/personal-access-tokens/new adresinden anahtar oluştur. Repository access: **setdefter** ve **setdefter-veri**. Permissions: **Contents: Read and write**.
+3. Siteyi aç; “İlk kurulum” ekranına anahtarı, adını, kullanıcı adını ve şifreni gir. Senin hesabın Yapım olur.
+4. Diğer kişileri **Filmler › Kullanıcılar** ekranından açıp kullanıcı adı ve geçici şifrelerini ilet. Sonra filmin **Film ekibi** sekmesinden başlıklarını ver.
 
-Güvenlik `schema.sql` içindeki satır düzeyi kurallarla (RLS) sağlanır: herkes kendi kaydını görür, rolü yazmasına izin vermeyen başlığa kayıt atamaz, sadece Yapım rol değiştirebilir.
+Anahtarın süresi dolunca Kullanıcılar ekranındaki “Anahtarı yenile” ile yenisini gir; kullanıcı şifreleri değişmez.
+
+## Bilinmesi gereken
+
+Roller ekranda uygulanır. Giriş yapabilen biri tarayıcının geliştirici araçlarıyla diğer kayıtlara erişebilir. Bu yüzden kullanıcı yalnızca güvenilen ekibe açılmalı. Gerçek sunucu tarafı yetki gerekiyorsa sistem kendi sunucusuna taşınabilir.
 
 ## Yayın
 
-GitHub Pages: **Settings › Pages › Source: Deploy from a branch › main / (root)**. Alan adı alınca aynı sayfadaki **Custom domain** alanına yazmak yeterli.
+GitHub Pages: Settings › Pages › Deploy from a branch › main / (root). Alan adı alınca aynı sayfadaki Custom domain alanına yazmak yeterli.
