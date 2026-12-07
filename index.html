@@ -205,7 +205,7 @@ function Bulut(){const sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supab
   M={id:user.id,email:user.email,ad:data?.ad||user.email,rol:data?.rol||'beklemede'};return M}
  return{mode:'bulut',me:()=>M,init:load,
   async signIn(email,pw){ok(await sb.auth.signInWithPassword({email:email.trim(),password:pw}));return load()},
-  async signUp(ad,email,pw){const d=ok(await sb.auth.signUp({email:email.trim(),password:pw,options:{data:{ad:ad.trim()}}}));if(!d.session)return{confirm:true};return load()},
+  async signUp(ad,email,pw){const d=ok(await sb.auth.signUp({email:email.trim(),password:pw,options:{data:{ad:ad.trim()},emailRedirectTo:location.origin+location.pathname}}));if(!d.session)return{confirm:true};return load()},
   async signOut(){await sb.auth.signOut();M=null},
   async films(){const F=ok(await sb.from('filmler').select('*').order('created_at',{ascending:false}));if(M.rol==='yapim')return F.map(f=>({...f,rol:'yapim'}));
    const U=ok(await sb.from('uyeler').select('film_id,rol').eq('user_id',M.id));return F.map(f=>({...f,rol:U.find(u=>u.film_id===f.id)?.rol})).filter(f=>f.rol)},

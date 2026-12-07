@@ -102,6 +102,11 @@ drop trigger if exists on_uye_insert on public.uyeler;
 create trigger on_uye_insert after insert on public.uyeler
   for each row execute function public.uye_eklenince();
 
+-- Yardımcı fonksiyonlar sadece giriş yapmış kullanıcılara açık
+revoke execute on function public.my_rol(), public.is_yapim(), public.film_rol(uuid), public.rol_yazabilir(uuid, text) from public, anon;
+grant execute on function public.my_rol(), public.is_yapim(), public.film_rol(uuid), public.rol_yazabilir(uuid, text) to authenticated;
+revoke execute on function public.handle_new_user(), public.uye_eklenince() from public, anon, authenticated;
+
 -- Erişim kuralları
 alter table public.profiles   enable row level security;
 alter table public.filmler    enable row level security;
