@@ -1,6 +1,6 @@
 # SetDefter
 
-Film setleri için kayıt sistemi. En üstte **filmler** var, her filmin altında kendi başlıkları açılıyor. Herkes kendi kullanıcı adı ve şifresiyle giriş yapıyor ve sadece eklendiği filmde, kendi başlığına kayıt giriyor.
+Film setleri için kayıt sistemi. Bir admin paneli var; kullanıcı adı ve şifreler sistemin kendi veritabanında duruyor. Giriş yapan kişi sadece eklendiği filmde, kendi başlığına kayıt girer ve kendi girdiğini görür. Admin her şeyi görür.
 
 | Film rolü | Başlık | Görür |
 |---|---|---|
@@ -9,26 +9,26 @@ Film setleri için kayıt sistemi. En üstte **filmler** var, her filmin altınd
 | Sanat / Plato | Ekip & Puantaj | Kendi girdiklerini |
 | Muhasebe | Cariler & Ödemeler | Kendi girdiklerini |
 
-## Veriler nerede?
+## Dosyalar
 
-Her şey GitHub'da, dosya olarak:
+- `index.html` — ekranlar
+- `api.php` — sunucu: giriş, yetki kontrolü, kayıtlar
+- `config.js` — proje adı
+- `data/setdefter.sqlite` — **veritabanı** (ilk açılışta kendiliğinden oluşur). Yedek almak = bu dosyayı kopyalamak.
 
-- **Bu repo (public):** site + `kullanicilar.json`. Bu dosyada sadece kullanıcı adları ve her kullanıcının şifresiyle kilitlenmiş giriş kutusu var. Şifreler ve GitHub anahtarı açık hâlde hiçbir yerde durmaz.
-- **`setdefter-veri` (private):** `kisiler.json`, `filmler.json`, `secenekler.json` ve `kayitlar/<film>/<kişi>.json`. Herkes kendi dosyasına yazar, aynı anda girişlerde birbirinin kaydını ezmez. Her kayıt GitHub'da bir commit olarak geçmişte görünür.
+Başka hiçbir servise, anahtara ya da token'a gerek yok.
 
-## Kurulum (bir kere)
+## Hostinge yükleme
 
-1. `setdefter-veri` adında **Private** bir repo aç (README ile).
-2. https://github.com/settings/personal-access-tokens/new adresinden anahtar oluştur. Repository access: **setdefter** ve **setdefter-veri**. Permissions: **Contents: Read and write**.
-3. Siteyi aç; “İlk kurulum” ekranına anahtarı, adını, kullanıcı adını ve şifreni gir. Senin hesabın Yapım olur.
-4. Diğer kişileri **Filmler › Kullanıcılar** ekranından açıp kullanıcı adı ve geçici şifrelerini ilet. Sonra filmin **Film ekibi** sekmesinden başlıklarını ver.
+1. PHP 8 çalışan herhangi bir hosting (cPanel / Linux paketleri olur).
+2. Bu dosyaları hostingin `public_html` klasörüne (ya da bir alt klasöre) yükle.
+3. Siteyi aç. İlk açılışta **Admin hesabını oluştur** ekranı gelir: ad, kullanıcı adı, şifre.
+4. Kullanıcıları **Filmler › Kullanıcılar** ekranından ekle, filmin **Film ekibi** sekmesinden başlıklarını ver.
 
-Anahtarın süresi dolunca Kullanıcılar ekranındaki “Anahtarı yenile” ile yenisini gir; kullanıcı şifreleri değişmez.
+`data` klasörü dışarıdan indirilemesin diye içine otomatik `.htaccess` yazılır. Hosting izin verirse `data` klasörünü `public_html` dışına taşımak daha da güvenlidir.
 
-## Bilinmesi gereken
+## Kendi bilgisayarında denemek
 
-Roller ekranda uygulanır. Giriş yapabilen biri tarayıcının geliştirici araçlarıyla diğer kayıtlara erişebilir. Bu yüzden kullanıcı yalnızca güvenilen ekibe açılmalı. Gerçek sunucu tarafı yetki gerekiyorsa sistem kendi sunucusuna taşınabilir.
+PHP kuruluysa bu klasörde: `php -S localhost:8000` → tarayıcıda `http://localhost:8000`.
 
-## Yayın
-
-GitHub Pages: Settings › Pages › Deploy from a branch › main / (root). Alan adı alınca aynı sayfadaki Custom domain alanına yazmak yeterli.
+GitHub Pages PHP çalıştırmaz; oradaki adres sadece önizleme (veriler o tarayıcıda kalır).
