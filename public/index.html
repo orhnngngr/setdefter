@@ -316,7 +316,7 @@ const girisSil=()=>{try{Object.keys(sessionStorage).filter(k=>k.startsWith('sd-g
 function landingView(){$('#tabs').innerHTML='';$('#who').innerHTML='';$('#fab').hidden=true;
  M().innerHTML=`<div class="vh"><div><h1>SetDefter</h1><p>Platformunu seç, kendi kullanıcı adın ve şifrenle gir.</p></div></div>
  <div class="plats">${Object.values(PL).map(P=>`<a class="card plat" href="${P.yol}"><span class="pi">${P.ikon}</span><h2>${P.ad}</h2><p>${P.desc}</p></a>`).join('')}</div>
- <p class="note sec"><a href="/admin" style="color:inherit">Yönetim paneli</a></p>`;
+`;
  document.querySelectorAll('.plat').forEach(c=>c.onclick=e=>{e.preventDefault();const P=Object.values(PL).find(x=>x.yol===c.getAttribute('href'));kartGiris(P)})}
 async function kartGiris(P){
  const fm=sheet(esc(P.ad)+' girişi',`<label class="w">Kullanıcı adı<input name="u" autocomplete="username" autocapitalize="none" required></label><label class="w">Şifre<input name="pw" type="password" autocomplete="current-password" required></label><p class="note w">Kullanıcı adını ve şifreni admin verir.</p>`,
