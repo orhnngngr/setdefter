@@ -109,30 +109,42 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 </style>
 <button class="fab" id="fab" hidden></button>
 
+<style>
+.films{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))}
+.film{display:grid;gap:10px;text-decoration:none;color:inherit;position:relative;overflow:hidden;padding-top:26px}
+.film::before{content:"";position:absolute;left:0;right:0;top:0;height:10px;background:repeating-linear-gradient(135deg,var(--ink) 0 12px,transparent 12px 24px);opacity:.9}
+.film h2{font-size:32px;text-wrap:balance}.film:hover{border-color:var(--ink)}
+.film .ft{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.back{display:inline-flex;align-items:center;gap:6px;color:#b9b5ad;text-decoration:none;font-size:14px;min-height:40px}
+.fname{font-family:"Barlow Condensed";font-weight:700;font-size:20px;color:#f4f2ee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fbar{display:flex;align-items:center;gap:10px;flex:1 0 100%}.tabs{flex-wrap:wrap}.tabs>div:last-child{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:1 0 100%}.tabs a.back{padding:0;border:0;font-size:14px}
+</style>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 {
 /* ================= sabitler ================= */
 const CFG=window.SD_CONFIG||{};
-const ROLLER={yapim:'Yapım',reji:'Set / Reji',plato:'Sanat / Plato',muhasebe:'Muhasebe',beklemede:'Onay bekliyor'};
-const YAZAR={yapim:['gider','personel','puantaj','cari','odeme','butce'],reji:['gider'],plato:['personel','puantaj'],muhasebe:['cari','odeme'],beklemede:[]};
+const FROL={yapim:'Yapımcı',reji:'Set / Reji',plato:'Sanat / Plato',muhasebe:'Muhasebe'};
+const GROL={yapim:'Yapım (tüm filmler)',uye:'Ekip üyesi',beklemede:'Onay bekliyor'};
+const YAZAR={yapim:['gider','personel','puantaj','cari','odeme','butce'],reji:['gider'],plato:['personel','puantaj'],muhasebe:['cari','odeme']};
 const BASLIK=[
  {k:'ozet',ad:'Özet',roller:['yapim']},
  {k:'gider',ad:'Giderler',roller:['reji','yapim']},
  {k:'ekip',ad:'Ekip & Puantaj',roller:['plato','yapim']},
  {k:'cari',ad:'Cariler & Ödemeler',roller:['muhasebe','yapim']},
  {k:'butce',ad:'Bütçe',roller:['yapim']},
- {k:'kisi',ad:'Kullanıcılar',roller:['yapim']}];
+ {k:'uye',ad:'Film ekibi',roller:['yapim'],global:1}];
 const KAT=["Ambulans","Ana Cast","Animasyon (CGI-VFX)","Araç Bakım","At Giderleri (yem vs.)","Bölüm Oyuncuları","Catering","Dekor Sarf","Demirbaş","Diğer Masraf","Ekip (Işık)","Ekip (Kamera)","Ekip (Kostüm)","Ekip (Makyaj)","Ekip (Reji)","Ekip (Sanat)","Ekip (Ses)","Ekip (Set)","Ekip Servis","Ekstra Araç Kira","Ekstra Ekipman","Ekstra Eleman (Set)","FGR Servisleri","HGS-Ulaşım","Işık Gideri","İletişim","Jenaratör","Kamera & Lens","Karavanlar","Kargo-Kurye","Kırtasiye","Konaklama","Kostüm Kiralama","Kostüm Sarf","Kuru Temizleme","Makyöz&Kuaför","Mekan","Nakliye","Otopark","Öngörülmeyen Giderler","Özel Efekt Giderleri","Sağlık","Sanat Aksesuar Alım","Sanat Aksesuar Kiralama","Set Kamyonu","Set Sarf","Seyahat","Stunt (Türk)","Taksi","Teknik Malzeme Kira","Teknik Sarf Alım","Veteriner","Vinç","Yakıt (Araç)","Yakıt (Enerji)","Yemek-Market"];
 const GRUP=['Marangoz','Taşımacılar','Prop','Sanat','Boyacı','Heykeltraş','Kostüm Tasarım'];
 const FORMS={
- gider:{ad:'Gider',f:[['tarih','Tarih','date',{def:'today'}],['bolum','Bölüm','text',{list:'bolum',ph:'S1B12'}],['cari','Cari (kime ödendi)','text',{w:1,list:'cariad'}],['tip','Masraf kalemi','text',{w:1,req:1,list:'kat'}],['aciklama','Açıklama','text',{w:1}],['adet','Adet','number',{def:1}],['birim','Birim tutar (₺)','number',{req:1}],['kdv','KDV','select',{opts:[['0','%0'],['0.01','%1'],['0.1','%10'],['0.2','%20']],def:'0.2'}],['not','Not','text']],tot:v=>gTot(v)},
+ gider:{ad:'Gider',f:[['tarih','Tarih','date',{def:'today'}],['bolum','Bölüm','text',{list:'bolum'}],['cari','Cari (kime ödendi)','text',{w:1,list:'cariad'}],['tip','Masraf kalemi','text',{w:1,req:1,list:'kat'}],['aciklama','Açıklama','text',{w:1}],['adet','Adet','number',{def:1}],['birim','Birim tutar (₺)','number',{req:1}],['kdv','KDV','select',{opts:[['0','%0'],['0.01','%1'],['0.1','%10'],['0.2','%20']],def:'0.2'}],['not','Not','text']],tot:v=>gTot(v)},
  personel:{ad:'Ekip üyesi',f:[['ad','Ad soyad','text',{w:1,req:1}],['durum','Durum','select',{opts:['AKTİF','PASİF']}],['bolum','Departman','text',{list:'grup'}],['sirket','Şirket','text'],['tel','Telefon','tel'],['giris','İşe giriş','date',{def:'today'}],['cikis','Çıkış','date'],['sebep','Çıkış sebebi','select',{opts:['','İstifa (Kendi)','İstifa (İbralaşma)','Proje bitti','İşveren feshi'],w:1}],['ck','','checks',{items:[['soz','Sözleşme'],['ibra','İbra'],['istifa','İstifa dilekçesi']]}],['not','Not','textarea',{w:1}]]},
  puantaj:{ad:'Haftalık puantaj',f:[['hafta','Hafta no','number',{req:1}],['tarih','Hafta başı','date',{def:'today'}],['grup','Grup','text',{list:'grup',req:1,w:1}],['sayi','Kişi sayısı','number'],['normal','Normal mesai (₺)','number',{req:1}],['fm','Fazla mesai (₺)','number',{def:0}],['not','Not','text',{w:1}]],tot:v=>(+v.normal||0)+(+v.fm||0)},
- cari:{ad:'Cari',f:[['ad','Cari adı','text',{w:1,req:1}],['kapsam','Kapsam','select',{opts:['Plato','Set']}],['tip','Tip','text',{ph:'Kereste, Kostüm…'}],['toplam','Toplam iş / fatura (₺)','number',{req:1}],['vade','Vade','date'],['not','Not','text',{w:1}]]},
+ cari:{ad:'Cari',f:[['ad','Cari adı','text',{w:1,req:1,list:'cariad'}],['kapsam','Kapsam','select',{opts:['Plato','Set']}],['tip','Tip','text',{ph:'Kereste, Kostüm…'}],['toplam','Toplam iş / fatura (₺)','number',{req:1}],['vade','Vade','date'],['not','Not','text',{w:1}]]},
  odeme:{ad:'Ödeme',f:[['cari','Cari','cari',{w:1,req:1}],['tarih','Tarih','date',{def:'today'}],['tutar','Tutar (₺)','number',{req:1}],['yontem','Yöntem','select',{opts:['Havale/EFT','Nakit','Çek','Kredi kartı']}],['aciklama','Açıklama','text',{w:1}]],tot:v=>+v.tutar||0},
- butce:{ad:'Bütçe kalemi',f:[['ad','Kalem','text',{w:1,req:1}],['ongorulen','Öngörülen (₺)','number',{req:1}],['gerceklesen','Gerçekleşen (₺)','number',{def:0}],['not','Not','text',{w:1}]]}};
+ butce:{ad:'Bütçe kalemi',f:[['ad','Kalem','text',{w:1,req:1,list:'kat'}],['ongorulen','Öngörülen (₺)','number',{req:1}],['gerceklesen','Gerçekleşen (₺)','number',{def:0}],['not','Not','text',{w:1}]]},
+ film:{ad:'Film',f:[['ad','Film / dizi adı','text',{w:1,req:1}],['tur','Tür','select',{opts:['Dizi','Sinema filmi','Reklam','Dijital dizi','Belgesel','Klip']}],['durum','Durum','select',{opts:['Hazırlık','Çekimde','Post-prodüksiyon','Tamamlandı']}],['baslangic','Başlangıç','date'],['bitis','Bitiş (tahmini)','date'],['not_','Not','text',{w:1}]]}};
 
 /* ================= yardımcılar ================= */
 const $=s=>document.querySelector(s);
@@ -149,152 +161,202 @@ const uniq=a=>[...new Set(a.filter(Boolean))].sort(nat);
 function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.append(e);setTimeout(()=>e.remove(),2800)}
 async function hash(s){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('sd|'+s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){let h=0;for(const c of 'sd|'+s)h=(h*31+c.charCodeAt(0))|0;return 'x'+h}}
 const uid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));
+const now=()=>new Date().toISOString();
 
 /* ================= depolama: demo (bu cihaz) ================= */
-function Demo(){const K='setdefter-demo';let D;try{D=JSON.parse(localStorage.getItem(K))}catch(e){}D=D||{users:[],recs:[],session:null};D.opts=D.opts||[];
- const save=()=>{try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}};
- const me=()=>{const u=D.users.find(u=>u.id===D.session);return u?{id:u.id,ad:u.ad,email:u.email,rol:u.rol}:null};
+function Demo(){const K='setdefter-demo';let D;try{D=JSON.parse(localStorage.getItem(K))}catch(e){}D=D||{users:[],recs:[],session:null};
+ D.opts=D.opts||[];D.films=D.films||[];D.members=D.members||[];
+ // eski sürümden geçiş: filmsiz kayıtlar ve eski roller
+ if(D.recs.some(r=>!r.film_id)||D.users.some(u=>!['yapim','uye','beklemede'].includes(u.rol))){
+  let f=D.films[0];if(!f){f={id:uid(),ad:'İlk film',tur:'Dizi',durum:'Çekimde',created_at:now()};D.films.push(f)}
+  D.recs.forEach(r=>{if(!r.film_id)r.film_id=f.id});
+  D.users.forEach(u=>{if(['reji','plato','muhasebe'].includes(u.rol)){D.members.push({film_id:f.id,user_id:u.id,rol:u.rol});u.rol='uye'}})}
+ const save=()=>{try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}};save();
+ const meU=()=>D.users.find(u=>u.id===D.session);
+ const me=()=>{const u=meU();return u?{id:u.id,ad:u.ad,email:u.email,rol:u.rol}:null};
+ const frol=f=>{const u=meU();if(!u)return null;if(u.rol==='yapim')return'yapim';return D.members.find(m=>m.film_id===f&&m.user_id===u.id)?.rol||null};
+ const needY=()=>{if(meU()?.rol!=='yapim')throw new Error('Bu işlem için Yapım yetkisi gerekli')};
  return{mode:'demo',me,init:async()=>me(),count:()=>D.users.length,
   async signIn(email,pw){const u=D.users.find(u=>u.email===email.trim().toLowerCase());if(!u)throw new Error(D.users.length?'Bu e-postayla hesap yok. Önce “Hesap oluştur” sekmesinden kaydol.':'Henüz hiç hesap yok. “Hesap oluştur” sekmesinden ilk hesabı aç; ilk hesap Yapım olur.');if(u.pw!==await hash(pw))throw new Error('Şifre hatalı');D.session=u.id;save();return me()},
   async signUp(ad,email,pw){email=email.trim().toLowerCase();if(D.users.some(u=>u.email===email))throw new Error('Bu e-posta zaten kayıtlı');
-   const u={id:uid(),ad:ad.trim(),email,pw:await hash(pw),rol:D.users.length?'beklemede':'yapim'};D.users.push(u);D.session=u.id;save();return me()},
+   const u={id:uid(),ad:ad.trim(),email,pw:await hash(pw),rol:D.users.length?'beklemede':'yapim',created_at:now()};D.users.push(u);D.session=u.id;save();return me()},
   async signOut(){D.session=null;save()},
-  async list(){const m=me();if(!m)return[];return D.recs.filter(r=>m.rol==='yapim'||r.sahip===m.id).sort((a,b)=>b.created_at.localeCompare(a.created_at))},
-  async add(tur,veri){const m=me();if(!YAZAR[m.rol].includes(tur))throw new Error('Bu başlığa yazma yetkin yok');D.recs.push({id:uid(),tur,sahip:m.id,sahip_ad:m.ad,rol:m.rol,veri,created_at:new Date().toISOString()});save()},
-  async update(id,veri){const m=me(),r=D.recs.find(r=>r.id===id);if(!r||(r.sahip!==m.id&&m.rol!=='yapim'))throw new Error('Yetki yok');r.veri=veri;r.updated_at=new Date().toISOString();save()},
-  async remove(id){const m=me();D.recs=D.recs.filter(r=>!(r.id===id&&(r.sahip===m.id||m.rol==='yapim')));save()},
+  async films(){return D.films.map(f=>({...f,rol:frol(f.id)})).filter(f=>f.rol).sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||''))},
+  async saveFilm(id,veri){needY();if(id){Object.assign(D.films.find(f=>f.id===id),veri)}else D.films.push({id:uid(),...veri,created_at:now()});save()},
+  async removeFilm(id){needY();D.films=D.films.filter(f=>f.id!==id);D.members=D.members.filter(m=>m.film_id!==id);D.recs=D.recs.filter(r=>r.film_id!==id);save()},
+  async members(f){return D.members.filter(m=>m.film_id===f)},
+  async setMember(f,u,rol){needY();const m=D.members.find(m=>m.film_id===f&&m.user_id===u);if(m)m.rol=rol;else D.members.push({film_id:f,user_id:u,rol});const x=D.users.find(x=>x.id===u);if(x&&x.rol==='beklemede')x.rol='uye';save()},
+  async removeMember(f,u){needY();D.members=D.members.filter(m=>!(m.film_id===f&&m.user_id===u));save()},
+  async list(f){const r=frol(f),m=me();if(!r)return[];return D.recs.filter(x=>x.film_id===f&&(r==='yapim'||x.sahip===m.id)).sort((a,b)=>b.created_at.localeCompare(a.created_at))},
+  async add(f,tur,veri){const r=frol(f),m=me();if(!r||!YAZAR[r].includes(tur))throw new Error('Bu başlığa yazma yetkin yok');D.recs.push({id:uid(),film_id:f,tur,sahip:m.id,sahip_ad:m.ad,rol:r,veri,created_at:now()});save()},
+  async update(id,veri){const m=me(),x=D.recs.find(r=>r.id===id);if(!x||(x.sahip!==m.id&&frol(x.film_id)!=='yapim'))throw new Error('Yetki yok');x.veri=veri;x.updated_at=now();save()},
+  async remove(id){const m=me();D.recs=D.recs.filter(r=>!(r.id===id&&(r.sahip===m.id||frol(r.film_id)==='yapim')));save()},
   async users(){return D.users.map(({pw,...u})=>u)},
-  async setRole(id,rol){const u=D.users.find(u=>u.id===id);if(u){u.rol=rol;save()}},
+  async setRole(id,rol){needY();const u=D.users.find(u=>u.id===id);if(u){u.rol=rol;save()}},
   async opts(){return D.opts},
   async addOpt(tur,deger){if(!D.opts.some(o=>o.tur===tur&&o.deger===deger)){D.opts.push({tur,deger});save()}}}}
 
 /* ================= depolama: bulut (Supabase) ================= */
 function Bulut(){const sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey);let M=null;
- const tr=e=>{const m=(e&&e.message)||String(e);return new Error(/Invalid login/i.test(m)?'E-posta ya da şifre hatalı':/already registered/i.test(m)?'Bu e-posta zaten kayıtlı':/Password should/i.test(m)?'Şifre en az 6 karakter olmalı':/row-level security/i.test(m)?'Bu başlığa yazma yetkin yok':m)};
+ const tr=e=>{const m=(e&&e.message)||String(e);return new Error(/Invalid login/i.test(m)?'E-posta ya da şifre hatalı':/already registered/i.test(m)?'Bu e-posta zaten kayıtlı':/Password should/i.test(m)?'Şifre en az 6 karakter olmalı':/row-level security/i.test(m)?'Bu işlem için yetkin yok':m)};
+ const ok=({data,error})=>{if(error)throw tr(error);return data};
  async function load(){const{data:{user}}=await sb.auth.getUser();if(!user){M=null;return null}
   const{data}=await sb.from('profiles').select('*').eq('id',user.id).maybeSingle();
   M={id:user.id,email:user.email,ad:data?.ad||user.email,rol:data?.rol||'beklemede'};return M}
  return{mode:'bulut',me:()=>M,init:load,
-  async signIn(email,pw){const{error}=await sb.auth.signInWithPassword({email:email.trim(),password:pw});if(error)throw tr(error);return load()},
-  async signUp(ad,email,pw){const{data,error}=await sb.auth.signUp({email:email.trim(),password:pw,options:{data:{ad:ad.trim()}}});if(error)throw tr(error);if(!data.session)return{confirm:true};return load()},
+  async signIn(email,pw){ok(await sb.auth.signInWithPassword({email:email.trim(),password:pw}));return load()},
+  async signUp(ad,email,pw){const d=ok(await sb.auth.signUp({email:email.trim(),password:pw,options:{data:{ad:ad.trim()}}}));if(!d.session)return{confirm:true};return load()},
   async signOut(){await sb.auth.signOut();M=null},
-  async list(){const{data,error}=await sb.from('kayitlar').select('*').order('created_at',{ascending:false}).limit(10000);if(error)throw tr(error);return data},
-  async add(tur,veri){const{error}=await sb.from('kayitlar').insert({tur,veri,sahip:M.id,sahip_ad:M.ad,rol:M.rol});if(error)throw tr(error)},
-  async update(id,veri){const{error}=await sb.from('kayitlar').update({veri,updated_at:new Date().toISOString()}).eq('id',id);if(error)throw tr(error)},
-  async remove(id){const{error}=await sb.from('kayitlar').delete().eq('id',id);if(error)throw tr(error)},
-  async users(){const{data,error}=await sb.from('profiles').select('*').order('created_at');if(error)throw tr(error);return data},
-  async setRole(id,rol){const{error}=await sb.from('profiles').update({rol}).eq('id',id);if(error)throw tr(error)},
-  async opts(){const{data,error}=await sb.from('secenekler').select('tur,deger').limit(10000);if(error)return[];return data},
+  async films(){const F=ok(await sb.from('filmler').select('*').order('created_at',{ascending:false}));if(M.rol==='yapim')return F.map(f=>({...f,rol:'yapim'}));
+   const U=ok(await sb.from('uyeler').select('film_id,rol').eq('user_id',M.id));return F.map(f=>({...f,rol:U.find(u=>u.film_id===f.id)?.rol})).filter(f=>f.rol)},
+  async saveFilm(id,veri){id?ok(await sb.from('filmler').update(veri).eq('id',id)):ok(await sb.from('filmler').insert(veri))},
+  async removeFilm(id){ok(await sb.from('filmler').delete().eq('id',id))},
+  async members(f){return ok(await sb.from('uyeler').select('*').eq('film_id',f))},
+  async setMember(f,u,rol){ok(await sb.from('uyeler').upsert({film_id:f,user_id:u,rol},{onConflict:'film_id,user_id'}))},
+  async removeMember(f,u){ok(await sb.from('uyeler').delete().eq('film_id',f).eq('user_id',u))},
+  async list(f){return ok(await sb.from('kayitlar').select('*').eq('film_id',f).order('created_at',{ascending:false}).limit(10000))},
+  async add(f,tur,veri){ok(await sb.from('kayitlar').insert({film_id:f,tur,veri,sahip:M.id,sahip_ad:M.ad,rol:S.film?.rol}))},
+  async update(id,veri){ok(await sb.from('kayitlar').update({veri,updated_at:now()}).eq('id',id))},
+  async remove(id){ok(await sb.from('kayitlar').delete().eq('id',id))},
+  async users(){return ok(await sb.from('profiles').select('*').order('created_at'))},
+  async setRole(id,rol){ok(await sb.from('profiles').update({rol}).eq('id',id))},
+  async opts(){const{data,error}=await sb.from('secenekler').select('tur,deger').limit(10000);return error?[]:data},
   async addOpt(tur,deger){await sb.from('secenekler').upsert({tur,deger},{onConflict:'tur,deger',ignoreDuplicates:true})}}}
 
 const DB=(CFG.supabaseUrl&&CFG.supabaseKey&&window.supabase)?Bulut():Demo();
 $('#demo').hidden=DB.mode!=='demo';
 
 /* ================= durum ================= */
-const S={me:null,R:[],users:[],opts:[],view:'',f:{}};
+const S={me:null,films:[],film:null,R:[],users:[],members:[],opts:[],view:'',f:{}};
 const by=t=>S.R.filter(r=>r.tur===t);
-const canW=t=>S.me&&YAZAR[S.me.rol].includes(t);
-const isY=()=>S.me&&S.me.rol==='yapim';
-async function reload(){try{S.R=await DB.list();S.opts=await DB.opts();if(isY())S.users=await DB.users()}catch(e){toast(e.message)}draw()}
+const canW=t=>S.film&&YAZAR[S.film.rol]?.includes(t);
+const isY=()=>S.film&&S.film.rol==='yapim';
+const gY=()=>S.me&&S.me.rol==='yapim';
 const M=()=>$('#main');
 
 /* ================= giriş ================= */
 function loginView(msg){$('#tabs').innerHTML='';$('#who').innerHTML='';$('#fab').hidden=true;
- M().innerHTML=`<div class="login"><h1>Sete giriş</h1><p class="note">${esc(CFG.proje||'')} · Herkes kendi başlığına kendi kaydını girer.</p>
+ M().innerHTML=`<div class="login"><h1>Sete giriş</h1><p class="note">${esc(CFG.proje||'SetDefter')} · Herkes kendi filminde, kendi başlığına kendi kaydını girer.</p>
  <div class="seg" style="margin-top:16px"><button data-m="in" class="on">Giriş yap</button><button data-m="up">Hesap oluştur</button></div>
  <form id="lf" novalidate><label data-up hidden>Ad soyad<input name="ad" autocomplete="name"></label><label>E-posta<input name="email" type="email" autocomplete="email" required></label>
  <label>Şifre<input name="pw" type="password" autocomplete="current-password" minlength="6" required></label><div class="err" id="le">${esc(msg||'')}</div><button class="btn rec" id="lb">Giriş yap</button>
- <p class="note" data-up hidden>İlk açılan hesap Yapım (yönetici) olur. Sonrakiler, Yapım başlık atayana kadar onay bekler.</p></form></div>`;
+ <p class="note" data-up hidden>İlk açılan hesap Yapım (tüm filmlerin yöneticisi) olur. Sonrakiler, Yapım onları bir filme ekleyene kadar bekler.</p></form></div>`;
  let mode='in';const f=$('#lf');
  document.querySelectorAll('.login .seg button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('.login .seg button').forEach(x=>x.classList.toggle('on',x===b));f.querySelectorAll('[data-up]').forEach(x=>x.hidden=mode!=='up');$('#lb').textContent=mode==='up'?'Hesap oluştur':'Giriş yap';$('#le').textContent=''});
  if(DB.count&&!DB.count())document.querySelector('.login .seg button[data-m=up]').click();
  f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));const er=$('#le');
   if(!d.email||!d.pw)return er.textContent='E-posta ve şifre gerekli';if(d.pw.length<6)return er.textContent='Şifre en az 6 karakter olmalı';if(mode==='up'&&!d.ad.trim())return er.textContent='Ad soyad gerekli';
   $('#lb').disabled=true;try{const r=mode==='up'?await DB.signUp(d.ad,d.email,d.pw):await DB.signIn(d.email,d.pw);
-   if(r&&r.confirm){er.textContent='';loginView('E-postana gelen onay linkine tıkla, sonra giriş yap.');return}start()}catch(x){er.textContent=x.message;$('#lb').disabled=false}}}
+   if(r&&r.confirm){loginView('E-postana gelen onay linkine tıkla, sonra giriş yap.');return}start()}catch(x){er.textContent=x.message;$('#lb').disabled=false}}}
 
-async function start(){S.me=await DB.init();if(!S.me)return loginView();
- $('#who').innerHTML=`<span><b>${esc(S.me.ad)}</b>${esc(ROLLER[S.me.rol]||S.me.rol)}</span><button id="out">Çıkış</button>`;
- $('#out').onclick=async()=>{await DB.signOut();S.me=null;location.hash='';loginView()};
- if(S.me.rol==='beklemede'){$('#tabs').innerHTML='';M().innerHTML=`<div class="card empty" style="max-width:560px;margin:8vh auto"><h2>Hesabın onay bekliyor</h2><p>Yapım ofisi sana bir başlık atadığında (Reji, Plato ya da Muhasebe) kendi giriş ekranın açılır.</p><button class="btn ghost" id="rf">Tekrar kontrol et</button></div>`;$('#rf').onclick=start;return}
- const B=BASLIK.filter(b=>b.roller.includes(S.me.rol));
- $('#tabs').innerHTML=B.map(b=>`<a href="#${b.k}" data-v="${b.k}">${b.ad}</a>`).join('');
- await reload();route()}
-function route(){if(!S.me||S.me.rol==='beklemede')return;const B=BASLIK.filter(b=>b.roller.includes(S.me.rol));const v=location.hash.slice(1);S.view=B.some(b=>b.k===v)?v:B[0].k;
- document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.v===S.view));draw()}
-window.addEventListener('hashchange',()=>{route();window.scrollTo(0,0)});
-if(DB.mode==='bulut')setInterval(()=>{if(S.me&&document.visibilityState==='visible'&&!document.querySelector('.ov'))reload()},30000);
+function whoBar(){$('#who').innerHTML=`<span><b>${esc(S.me.ad)}</b>${esc(S.film?FROL[S.film.rol]:GROL[S.me.rol])}</span><button id="out">Çıkış</button>`;
+ $('#out').onclick=async()=>{await DB.signOut();S.me=null;S.film=null;location.hash='';loginView()}}
+async function start(){S.me=await DB.init();if(!S.me)return loginView();await route()}
+
+/* ================= yönlendirme: #  |  #film/<id>/<başlık> ================= */
+async function route(){if(!S.me)return;const p=location.hash.slice(1).split('/');window.scrollTo(0,0);
+ try{S.opts=await DB.opts();S.films=await DB.films();if(gY())S.users=await DB.users()}catch(e){toast(e.message)}
+ if(p[0]==='film'&&p[1]){const f=S.films.find(x=>x.id===p[1]);if(!f){location.hash='';return}
+  const changed=!S.film||S.film.id!==f.id;S.film=f;if(changed)S.f={};
+  const B=BASLIK.filter(b=>b.roller.includes(f.rol)&&(!b.global||gY()));S.view=B.some(b=>b.k===p[2])?p[2]:B[0].k;
+  $('#tabs').innerHTML=`<div class="fbar" style="padding-top:2px"><a class="back" href="#">‹ Filmler</a><span class="fname">${esc(f.ad)}</span></div><div style="display:flex;gap:4px">${B.map(b=>`<a href="#film/${f.id}/${b.k}" data-v="${b.k}" class="${b.k===S.view?'on':''}">${b.ad}</a>`).join('')}</div>`;
+  whoBar();await reload()}
+ else{S.film=null;S.R=[];whoBar();$('#tabs').innerHTML='';homeView()}}
+window.addEventListener('hashchange',route);
+async function reload(){if(!S.film)return;try{S.R=await DB.list(S.film.id);if(gY()){S.members=await DB.members(S.film.id);S.users=await DB.users()}}catch(e){toast(e.message)}draw()}
+if(DB.mode==='bulut')setInterval(()=>{if(S.film&&document.visibilityState==='visible'&&!document.querySelector('.ov'))reload()},30000);
+
+/* ================= ana sayfa: filmler ================= */
+function homeView(){$('#fab').hidden=!gY();$('#fab').textContent='+ Yeni film';$('#fab').onclick=()=>filmForm();
+ const bek=S.users.filter(u=>u.rol==='beklemede');
+ if(!gY()&&!S.films.length){M().innerHTML=`<div class="card empty" style="max-width:560px;margin:8vh auto"><h2>Henüz bir filme eklenmedin</h2><p>Yapım ofisi seni bir filme ekleyip başlığını (Reji, Plato ya da Muhasebe) seçtiğinde film burada açılır.</p><button class="btn ghost" id="rf">Tekrar kontrol et</button></div>`;$('#rf').onclick=route;return}
+ M().innerHTML=`<div class="vh"><div><h1>Filmler</h1><p>${gY()?'Tüm projeler. Bir filme girince altındaki başlıklar açılır.':'Çalıştığın projeler.'}</p></div><div class="act">${gY()?'<button class="btn rec" id="nf">+ Yeni film</button>':''}</div></div>`+
+ (gY()&&bek.length?`<div class="card" style="border-color:var(--rec);margin-bottom:14px"><b>${bek.length} kişi bir filme eklenmeyi bekliyor</b><div class="note">${bek.map(u=>esc(u.ad)).join(', ')} · Filmin içinde “Film ekibi” sekmesinden ekle.</div></div>`:'')+
+ (S.films.length?`<div class="films">${S.films.map(f=>`<a class="card film" href="#film/${esc(f.id)}"><div class="ft"><span class="pill">${esc(f.tur||'Proje')}</span><span class="pill ${f.durum==='Çekimde'?'on':''}">${esc(f.durum||'')}</span></div><h2>${esc(f.ad)}</h2>
+  <div class="note">${f.baslangic?dTR(f.baslangic)+(f.bitis?' – '+dTR(f.bitis):''):'Tarih girilmedi'}</div><div class="ft"><span class="note">Senin rolün:</span><b style="font-size:14px">${esc(FROL[f.rol])}</b>${gY()?`<button class="btn ghost sm" data-ef="${esc(f.id)}" style="margin-left:auto">Düzenle</button>`:''}</div></a>`).join('')}</div>`
+ :`<div class="card empty"><h2>İlk filmi aç</h2><p>Her film kendi gideri, ekibi, carileri ve bütçesiyle ayrı tutulur. Kişileri filme ekleyip rollerini sen seçersin.</p><button class="btn rec" id="nf2">+ Yeni film</button></div>`);
+ [$('#nf'),$('#nf2')].forEach(b=>b&&(b.onclick=()=>filmForm()));
+ document.querySelectorAll('[data-ef]').forEach(b=>b.onclick=e=>{e.preventDefault();filmForm(S.films.find(f=>f.id===b.dataset.ef))})}
 
 /* ================= form ================= */
-function form(tur,rec){const F=FORMS[tur],v={...(rec?.veri||{})};if(!rec)F.f.forEach(([k,,,o={}])=>{if(o.def!=null)v[k]=o.def==='today'?today():o.def});
- const op=t=>S.opts.filter(o=>o.tur===t).map(o=>o.deger);
- const lists={kat:uniq([...KAT,...op('kat'),...by('gider').map(r=>r.veri.tip)]),bolum:uniq([...op('bolum'),...by('gider').map(r=>r.veri.bolum)]),cariad:uniq([...op('cariad'),...by('gider').map(r=>r.veri.cari),...by('cari').map(r=>r.veri.ad)]),grup:uniq([...GRUP,...op('grup'),...by('personel').map(r=>r.veri.bolum),...by('puantaj').map(r=>r.veri.grup)])};
- const html=F.f.map(([k,l,t,o={}])=>{const w=o.w?' class="w"':'',val=esc(v[k]??'');
+function sheet(title,html,{onSave,onDel,sub,canSave=true,tot}={}){
+ const o=document.createElement('div');o.className='ov';
+ o.innerHTML=`<form class="sh" novalidate><h2>${title}</h2>${sub?`<p class="note" style="margin:-8px 0 12px">${sub}</p>`:''}<div class="fm">${html}</div><div class="err" id="fe"></div>
+ <div class="fa">${onDel?'<button type="button" class="btn ghost" data-a="del">Sil</button>':''}<span class="sp"></span><button type="button" class="btn ghost" data-a="x">Vazgeç</button>${canSave?'<button class="btn rec" id="fs">Kaydet</button>':''}</div></form>`;
+ document.body.append(o);const fm=o.querySelector('form');const close=()=>{o.remove();document.removeEventListener('keydown',kd)};const kd=e=>{if(e.key==='Escape')close()};document.addEventListener('keydown',kd);
+ o.onclick=e=>{if(e.target===o)close()};o.querySelector('[data-a=x]').onclick=close;
+ const data=()=>{const d=Object.fromEntries(new FormData(fm));fm.querySelectorAll('input[type=checkbox]').forEach(c=>d[c.name]=c.checked);fm.querySelectorAll('input[type=number]').forEach(i=>d[i.name]=i.value===''?null:+i.value);for(const k in d)if(typeof d[k]==='string')d[k]=d[k].trim();return d};
+ if(tot){const up=()=>fm.querySelector('#ft').textContent=TL(tot(data()));fm.oninput=up;up()}
+ const del=o.querySelector('[data-a=del]');if(del)del.onclick=async()=>{if(!del.dataset.c){del.dataset.c=1;del.textContent='Emin misin? Tekrar bas';del.className='btn rec';return}try{await onDel();close();toast('Silindi')}catch(e){toast(e.message)}};
+ fm.onsubmit=async e=>{e.preventDefault();const b=$('#fs');b.disabled=true;try{if(await onSave(data())!==false){close();toast('Kaydedildi')}else b.disabled=false}catch(x){$('#fe').textContent=x.message;b.disabled=false}};
+ setTimeout(()=>fm.querySelector('input,select')?.focus(),60);return fm}
+function fields(F,v,lists){return F.f.map(([k,l,t,o={}])=>{const w=o.w?' class="w"':'',val=esc(v[k]??'');
   if(t==='select')return `<label${w}>${l}<select name="${k}">${o.opts.map(x=>{const[a,b]=Array.isArray(x)?x:[x,x||'—'];return `<option value="${esc(a)}"${String(v[k]??'')===String(a)?' selected':''}>${esc(b)}</option>`}).join('')}</select></label>`;
   if(t==='checks')return `<div class="w ck">${o.items.map(([a,b])=>`<label><input type="checkbox" name="${a}"${v[a]?' checked':''}>${b}</label>`).join('')}</div>`;
   if(t==='textarea')return `<label${w}>${l}<textarea name="${k}">${val}</textarea></label>`;
   if(t==='cari'){const C=by('cari');return `<label${w}>${l}<select name="${k}" required><option value="">Seç…</option>${C.map(c=>`<option value="${esc(c.id)}"${v[k]===c.id?' selected':''}>${esc(c.veri.ad)} · kalan ${TL(kalan(c))}</option>`).join('')}</select>${C.length?'':'<span class="err">Önce bir cari ekle</span>'}</label>`}
   return `<label${w}>${l}<input name="${k}" type="${t}" value="${val}"${t==='number'?' step="any" inputmode="decimal"':''}${o.list?` list="dl-${o.list}"`:''}${o.ph?` placeholder="${esc(o.ph)}"`:o.list?' placeholder="Yaz ya da listeden seç"':''}></label>`}).join('')+
-  (F.tot?`<div class="tot"><small>${tur==='gider'?'Toplam (KDV dahil)':'Toplam'}</small><span class="num" id="ft">0 ₺</span></div>`:'')+
-  Object.entries(lists).map(([k,a])=>`<datalist id="dl-${k}">${a.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`).join('');
+  Object.entries(lists||{}).map(([k,a])=>`<datalist id="dl-${k}">${a.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`).join('')}
+const missing=(F,d)=>F.f.filter(([k,,,x={}])=>x.req&&(d[k]==null||d[k]==='')).map(([,l])=>l);
+
+function form(tur,rec){const F=FORMS[tur],v={...(rec?.veri||{})};if(!rec)F.f.forEach(([k,,,o={}])=>{if(o.def!=null)v[k]=o.def==='today'?today():o.def});
+ const op=t=>S.opts.filter(o=>o.tur===t).map(o=>o.deger);
+ const lists={kat:uniq([...KAT,...op('kat'),...by('gider').map(r=>r.veri.tip),...by('butce').map(r=>r.veri.ad)]),bolum:uniq([...op('bolum'),...by('gider').map(r=>r.veri.bolum)]),cariad:uniq([...op('cariad'),...by('gider').map(r=>r.veri.cari),...by('cari').map(r=>r.veri.ad)]),grup:uniq([...GRUP,...op('grup'),...by('personel').map(r=>r.veri.bolum),...by('puantaj').map(r=>r.veri.grup)])};
  const mine=!rec||rec.sahip===S.me.id||isY();
- const o=document.createElement('div');o.className='ov';
- o.innerHTML=`<form class="sh" novalidate><h2>${rec?esc(F.ad)+' kaydı':'Yeni '+esc(F.ad.toLocaleLowerCase('tr'))}</h2>${rec&&rec.sahip!==S.me.id?`<p class="note" style="margin:-8px 0 12px">Giren: ${esc(rec.sahip_ad)} · ${dTR(rec.created_at)}</p>`:''}<div class="fm">${html}</div><div class="err" id="fe"></div>
- <div class="fa">${rec&&mine?'<button type="button" class="btn ghost" data-a="del">Sil</button>':''}<span class="sp"></span><button type="button" class="btn ghost" data-a="x">Vazgeç</button>${mine?'<button class="btn rec" id="fs">Kaydet</button>':''}</div></form>`;
- document.body.append(o);const fm=o.querySelector('form');const close=()=>{o.remove();document.removeEventListener('keydown',kd)};const kd=e=>{if(e.key==='Escape')close()};document.addEventListener('keydown',kd);
- o.onclick=e=>{if(e.target===o)close()};o.querySelector('[data-a=x]').onclick=close;
- const data=()=>{const d=Object.fromEntries(new FormData(fm));fm.querySelectorAll('input[type=checkbox]').forEach(c=>d[c.name]=c.checked);F.f.forEach(([k,,t])=>{if(t==='number'&&d[k]!=null)d[k]=d[k]===''?null:+d[k]});for(const k in d)if(typeof d[k]==='string')d[k]=d[k].trim();return d};
- const up=()=>{if(F.tot)fm.querySelector('#ft').textContent=TL(F.tot(data()))};fm.oninput=up;up();
- const del=o.querySelector('[data-a=del]');if(del)del.onclick=async()=>{if(!del.dataset.c){del.dataset.c=1;del.textContent='Emin misin? Tekrar bas';del.className='btn rec';return}try{await DB.remove(rec.id);close();toast('Silindi');reload()}catch(e){toast(e.message)}};
- fm.onsubmit=async e=>{e.preventDefault();const d=data();const miss=F.f.filter(([k,,,x={}])=>x.req&&(d[k]==null||d[k]==='')).map(([,l])=>l);
-  if(miss.length)return $('#fe').textContent='Eksik: '+miss.join(', ');$('#fs').disabled=true;
-  try{rec?await DB.update(rec.id,d):await DB.add(tur,d);
-   for(const[k,,,x={}]of F.f)if(x.list&&d[k]&&!lists[x.list].includes(d[k]))try{await DB.addOpt(x.list,d[k])}catch(e){}
-   close();toast('Kaydedildi');reload()}catch(x){$('#fe').textContent=x.message;$('#fs').disabled=false}};
- setTimeout(()=>fm.querySelector('input,select')?.focus(),60)}
+ sheet(rec?esc(F.ad)+' kaydı':'Yeni '+esc(F.ad.toLocaleLowerCase('tr')),fields(F,v,lists)+(F.tot?`<div class="tot"><small>${tur==='gider'?'Toplam (KDV dahil)':'Toplam'}</small><span class="num" id="ft">0 ₺</span></div>`:''),
+  {sub:rec&&rec.sahip!==S.me.id?`Giren: ${esc(rec.sahip_ad)} · ${dTR(rec.created_at)}`:'',canSave:mine,tot:F.tot,
+   onDel:rec&&mine?async()=>{await DB.remove(rec.id);reload()}:null,
+   onSave:async d=>{const m=missing(F,d);if(m.length){$('#fe').textContent='Eksik: '+m.join(', ');return false}
+    rec?await DB.update(rec.id,d):await DB.add(S.film.id,tur,d);
+    for(const[k,,,x={}]of F.f)if(x.list&&d[k]&&!lists[x.list].includes(d[k]))try{await DB.addOpt(x.list,d[k])}catch(e){}
+    S.opts=await DB.opts();reload()}})}
+
+function filmForm(f){const F=FORMS.film;const v=f?{...f}:{tur:'Dizi',durum:'Hazırlık',baslangic:today()};
+ sheet(f?esc(f.ad):'Yeni film',fields(F,v),{sub:f?'':'Filmi açtıktan sonra içine girip “Film ekibi” sekmesinden kişileri ekle.',
+  onDel:f?async()=>{await DB.removeFilm(f.id);route()}:null,
+  onSave:async d=>{const m=missing(F,d);if(m.length){$('#fe').textContent='Eksik: '+m.join(', ');return false}
+   await DB.saveFilm(f?.id,{ad:d.ad,tur:d.tur,durum:d.durum,baslangic:d.baslangic||null,bitis:d.bitis||null,not_:d.not_});route()}})}
 
 /* ================= hesaplar ================= */
 const kalan=c=>(+c.veri.toplam||0)-by('odeme').filter(o=>o.veri.cari===c.id).reduce((s,o)=>s+(+o.veri.tutar||0),0);
 const kim=r=>isY()?` · ${esc(r.sahip_ad||'')}`:'';
 const head=(t,p,act='')=>`<div class="vh"><div><h1>${t}</h1>${p?`<p>${p}</p>`:''}</div><div class="act">${act}</div></div>`;
 const addBtn=(tur,l)=>canW(tur)?`<button class="btn rec" data-add="${tur}">+ ${l}</button>`:'';
-const bars=(arr,max)=>arr.map(([k,v])=>`<div class="rw"><span class="k" title="${esc(k)}">${esc(k)}</span><span class="tr"><i style="width:${max?Math.max(1,v/max*100):0}%"></i></span><span class="n">${TLk(v)}</span></div>`).join('');
 const emptyC=(t,p)=>`<div class="card empty"><h2>${t}</h2><p>${p}</p></div>`;
 function fab(tur,l){const b=$('#fab');if(!tur||!canW(tur)){b.hidden=true;return}b.hidden=false;b.textContent='+ '+l;b.onclick=()=>form(tur)}
 function wire(){document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>form(b.dataset.add));document.querySelectorAll('[data-rec]').forEach(b=>b.onclick=()=>{const r=S.R.find(x=>x.id===b.dataset.rec);if(r)form(r.tur,r)})}
-
-/* ================= başlıklar ================= */
 const V={};
-function draw(){if(!S.me||!V[S.view])return;V[S.view]();wire()}
-
-V.ozet=()=>{fab(null);const G=by('gider'),P=by('puantaj'),C=by('cari');
- const gt=G.reduce((s,r)=>s+gTot(r.veri),0),pt=P.reduce((s,r)=>s+(+r.veri.normal||0)+(+r.veri.fm||0),0),borc=C.reduce((s,c)=>s+kalan(c),0);
- const bo=by('butce').reduce((s,r)=>s+(+r.veri.ongorulen||0),0);
- const akt=by('personel').filter(r=>r.veri.durum==='AKTİF').length;
- const kisi={};S.R.forEach(r=>{const k=r.sahip_ad||'—';kisi[k]=(kisi[k]||0)+1});
- const bek=S.users.filter(u=>u.rol==='beklemede');
- M().innerHTML=head('Yapım özeti',`${S.R.length} kayıt · ${S.users.length} kullanıcı`)+
- (bek.length?`<a class="card bk" href="#kisi" style="border-color:var(--rec);margin-bottom:14px"><b>${bek.length} kişi başlık bekliyor</b><span class="note">${bek.map(u=>esc(u.ad)).join(', ')} · Kullanıcılar sekmesinden rol ata</span></a>`:'')+
- `<div class="grid g4">
-  <a class="card kpi bk" href="#gider"><div class="l">Giderler (KDV dahil)</div><div class="num">${TLk(gt)}</div><div class="s">${G.length} kayıt</div></a>
-  <a class="card kpi bk" href="#ekip"><div class="l">Ekip maliyeti (puantaj)</div><div class="num">${TLk(pt)}</div><div class="s">${akt} aktif kişi</div></a>
-  <a class="card kpi bk" href="#cari"><div class="l">Carilere kalan borç</div><div class="num" style="color:${borc>0?'var(--rec)':'inherit'}">${TLk(borc)}</div><div class="s">${C.length} cari</div></a>
-  <a class="card kpi bk" href="#butce"><div class="l">Toplam harcama / bütçe</div><div class="num" style="color:${bo&&gt+pt>bo?'var(--rec)':'inherit'}">${TLk(gt+pt)}</div><div class="s">${bo?'bütçe '+TLk(bo)+' · %'+Math.round((gt+pt)/bo*100):'bütçe girilmedi'}</div></a></div>
- <div class="grid g2 sec"><div class="card"><h2 class="h2">Son girişler</h2>${S.R.length?`<div class="list">${S.R.slice(0,12).map(r=>`<button class="it" data-rec="${esc(r.id)}"><span class="t">${esc(ozetAd(r))}</span><span class="a" style="font-size:18px">${ozetTut(r)}</span><span class="m">${esc(FORMS[r.tur].ad)} · ${esc(r.sahip_ad||'')}</span><span class="m">${dTR(r.created_at)}</span></button>`).join('')}</div>`:'<p class="note">Henüz kimse kayıt girmedi.</p>'}</div>
- <div class="card"><h2 class="h2">Kim ne kadar girdi</h2><div class="rows">${Object.entries(kisi).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<div class="rw"><span class="k">${esc(k)}</span><span class="tr"><i style="width:${n/Math.max(...Object.values(kisi))*100}%"></i></span><span class="n">${n} kayıt</span></div>`).join('')||'<p class="note">—</p>'}</div></div></div>`};
+function draw(){if(!S.film||!V[S.view])return;V[S.view]();wire()}
 const ozetAd=r=>({gider:r.veri.aciklama||r.veri.tip,personel:r.veri.ad,puantaj:`${r.veri.hafta}. hafta · ${r.veri.grup}`,cari:r.veri.ad,odeme:(by('cari').find(c=>c.id===r.veri.cari)?.veri.ad)||'Ödeme',butce:r.veri.ad})[r.tur]||'';
 const ozetTut=r=>({gider:TL(gTot(r.veri)),puantaj:TL((+r.veri.normal||0)+(+r.veri.fm||0)),cari:TL(r.veri.toplam),odeme:TL(r.veri.tutar),butce:TL(r.veri.ongorulen)})[r.tur]||'';
+const fl=k=>`#film/${S.film.id}/${k}`;
+
+/* ================= başlıklar ================= */
+V.ozet=()=>{fab(null);const G=by('gider'),P=by('puantaj'),C=by('cari');
+ const gt=G.reduce((s,r)=>s+gTot(r.veri),0),pt=P.reduce((s,r)=>s+(+r.veri.normal||0)+(+r.veri.fm||0),0),borc=C.reduce((s,c)=>s+kalan(c),0);
+ const bo=by('butce').reduce((s,r)=>s+(+r.veri.ongorulen||0),0),akt=by('personel').filter(r=>r.veri.durum==='AKTİF').length;
+ const kisi={};S.R.forEach(r=>{const k=r.sahip_ad||'—';kisi[k]=(kisi[k]||0)+1});const kmx=Math.max(1,...Object.values(kisi));
+ const byB={};G.forEach(r=>{const k=r.veri.bolum||'Bölümsüz';byB[k]=(byB[k]||0)+gTot(r.veri)});const bA=Object.entries(byB).sort((a,b)=>nat(a[0],b[0])),bM=Math.max(1,...bA.map(x=>x[1]));
+ M().innerHTML=head(esc(S.film.ad),`${esc(S.film.tur||'')} · ${esc(S.film.durum||'')} · ${S.R.length} kayıt`)+
+ `<div class="grid g4">
+  <a class="card kpi bk" href="${fl('gider')}"><div class="l">Giderler (KDV dahil)</div><div class="num">${TLk(gt)}</div><div class="s">${G.length} kayıt</div></a>
+  <a class="card kpi bk" href="${fl('ekip')}"><div class="l">Ekip maliyeti (puantaj)</div><div class="num">${TLk(pt)}</div><div class="s">${akt} aktif kişi</div></a>
+  <a class="card kpi bk" href="${fl('cari')}"><div class="l">Carilere kalan borç</div><div class="num" style="color:${borc>0?'var(--rec)':'inherit'}">${TLk(borc)}</div><div class="s">${C.length} cari</div></a>
+  <a class="card kpi bk" href="${fl('butce')}"><div class="l">Toplam harcama / bütçe</div><div class="num" style="color:${bo&&gt+pt>bo?'var(--rec)':'inherit'}">${TLk(gt+pt)}</div><div class="s">${bo?'bütçe '+TLk(bo)+' · %'+Math.round((gt+pt)/bo*100):'bütçe girilmedi'}</div></a></div>
+ <div class="grid g2 sec"><div class="card"><h2 class="h2">Son girişler</h2>${S.R.length?`<div class="list">${S.R.slice(0,10).map(r=>`<button class="it" data-rec="${esc(r.id)}"><span class="t">${esc(ozetAd(r))}</span><span class="a" style="font-size:18px">${ozetTut(r)}</span><span class="m">${esc(FORMS[r.tur].ad)} · ${esc(r.sahip_ad||'')}</span><span class="m">${dTR(r.created_at)}</span></button>`).join('')}</div>`:'<p class="note">Bu filmde henüz kayıt yok.</p>'}</div>
+ <div class="card"><h2 class="h2">Bölüm başına gider</h2><div class="rows">${bA.map(([k,v])=>`<div class="rw"><span class="k">${esc(k)}</span><span class="tr"><i style="width:${v/bM*100}%"></i></span><span class="n">${TLk(v)}</span></div>`).join('')||'<p class="note">—</p>'}</div>
+ <h2 class="h2" style="margin-top:22px">Kim ne kadar girdi</h2><div class="rows">${Object.entries(kisi).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<div class="rw"><span class="k">${esc(k)}</span><span class="tr"><i style="width:${n/kmx*100}%"></i></span><span class="n">${n} kayıt</span></div>`).join('')||'<p class="note">—</p>'}</div></div></div>`};
 
 V.gider=()=>{fab('gider','Gider gir');const f=S.f.g||(S.f.g={q:'',b:'',mode:'liste',n:60});const G=by('gider');
  const ay=today().slice(0,7);const q=f.q.toLocaleLowerCase('tr');
  const L=G.filter(r=>(!f.b||r.veri.bolum===f.b)&&(!q||`${r.veri.cari} ${r.veri.aciklama} ${r.veri.tip} ${r.sahip_ad}`.toLocaleLowerCase('tr').includes(q)));
- M().innerHTML=head('Giderler',isY()?'Tüm ekiplerin girdiği giderler':'Senin girdiğin giderler',addBtn('gider','Gider gir'))+
+ M().innerHTML=head('Giderler',isY()?'Bu filmde herkesin girdiği giderler':'Bu filmde senin girdiğin giderler',addBtn('gider','Gider gir'))+
  `<div class="grid g4"><div class="card kpi"><div class="l">Toplam (KDV dahil)</div><div class="num">${TLk(G.reduce((s,r)=>s+gTot(r.veri),0))}</div><div class="s">${G.length} kayıt</div></div>
   <div class="card kpi"><div class="l">Bu ay</div><div class="num">${TLk(G.filter(r=>(r.veri.tarih||'').startsWith(ay)).reduce((s,r)=>s+gTot(r.veri),0))}</div></div>
   <div class="card kpi"><div class="l">Bugün</div><div class="num">${TLk(G.filter(r=>r.veri.tarih===today()).reduce((s,r)=>s+gTot(r.veri),0))}</div></div></div>`+
  (G.length?`<div class="filt"><input type="search" id="q" placeholder="Ara…" value="${esc(f.q)}" aria-label="Ara"><select id="fb" aria-label="Bölüm"><option value="">Tüm bölümler</option>${uniq(G.map(r=>r.veri.bolum)).map(b=>`<option${b===f.b?' selected':''}>${esc(b)}</option>`).join('')}</select>
  ${isY()?`<div class="seg"><button data-m="liste" class="${f.mode==='liste'?'on':''}">Liste</button><button data-m="tablo" class="${f.mode==='tablo'?'on':''}">Bölüm × Kalem</button></div>`:''}<span class="note">${L.length} kayıt · ${TL(L.reduce((s,r)=>s+gTot(r.veri),0))}</span></div><div id="gl"></div>`
- :emptyC('İlk gideri gir','Fiş, fatura, avans… Tarih, bölüm ve kalemi seç; toplamı KDV ile birlikte kendisi hesaplar.'));
+ :emptyC('İlk gideri gir','Fiş, fatura, avans… Tarih, bölüm ve kalemi yaz; toplamı KDV ile birlikte kendisi hesaplar.'));
  const el=$('#gl');if(!el)return;
  $('#q').oninput=e=>{f.q=e.target.value;f.n=60;V.gider();wire();const i=$('#q');i.focus();i.setSelectionRange(i.value.length,i.value.length)};$('#fb').onchange=e=>{f.b=e.target.value;V.gider();wire()};
  document.querySelectorAll('.filt .seg button').forEach(b=>b.onclick=()=>{f.mode=b.dataset.m;V.gider();wire()});
@@ -310,7 +372,7 @@ V.ekip=()=>{const f=S.f.e||(S.f.e={tab:'kisi',s:'AKTİF'});fab(f.tab==='kisi'?'p
  const P=by('personel'),Q=by('puantaj');const W={};Q.forEach(r=>{const w=+r.veri.hafta||0;const x=W[w]||(W[w]={n:0,f:0});x.n+=+r.veri.normal||0;x.f+=+r.veri.fm||0});
  const wk=Object.keys(W).map(Number).sort((a,b)=>a-b),mx=Math.max(1,...wk.map(w=>W[w].n+W[w].f)),lw=wk[wk.length-1];
  const eks=P.filter(r=>r.veri.durum==='AKTİF'&&!r.veri.soz);
- M().innerHTML=head('Ekip & Puantaj',isY()?'Tüm plato ekibi ve haftalık mesailer':'Senin girdiğin ekip ve puantaj kayıtları',addBtn('personel','Kişi ekle')+addBtn('puantaj','Puantaj gir'))+
+ M().innerHTML=head('Ekip & Puantaj',isY()?'Bu filmin plato ekibi ve haftalık mesaileri':'Bu filmde senin girdiğin ekip ve puantaj kayıtları',addBtn('personel','Kişi ekle')+addBtn('puantaj','Puantaj gir'))+
  `<div class="grid g4"><div class="card kpi"><div class="l">Aktif ekip</div><div class="num">${P.filter(r=>r.veri.durum==='AKTİF').length}</div><div class="s">${eks.length?eks.length+' kişinin sözleşmesi yok':'evrak tamam'}</div></div>
   <div class="card kpi"><div class="l">Son hafta maliyeti</div><div class="num">${lw!=null?TLk(W[lw].n+W[lw].f):'—'}</div><div class="s">${lw!=null?lw+'. hafta · FM %'+Math.round(W[lw].f/((W[lw].n+W[lw].f)||1)*100):'puantaj girilmedi'}</div></div>
   <div class="card kpi"><div class="l">Toplam ekip maliyeti</div><div class="num">${TLk(wk.reduce((s,w)=>s+W[w].n+W[w].f,0))}</div><div class="s">${wk.length} hafta</div></div></div>`+
@@ -320,13 +382,13 @@ V.ekip=()=>{const f=S.f.e||(S.f.e={tab:'kisi',s:'AKTİF'});fab(f.tab==='kisi'?'p
  document.querySelectorAll('#et button').forEach(b=>b.onclick=()=>{f.tab=b.dataset.t;V.ekip();wire()});document.querySelectorAll('#es button').forEach(b=>b.onclick=()=>{f.s=b.dataset.s;V.ekip();wire()});
  const el=$('#el');
  if(f.tab==='kisi'){const L=P.filter(r=>f.s==='Tümü'||r.veri.durum===f.s).sort((a,b)=>String(a.veri.ad).localeCompare(b.veri.ad,'tr'));
-  el.innerHTML=L.length?`<div class="list">${L.map(r=>{const v=r.veri;return `<button class="it" data-rec="${esc(r.id)}"><span class="t">${esc(v.ad)}</span><span><span class="pill ${v.durum==='AKTİF'?'on':''}">${v.durum==='AKTİF'?'Aktif':'Pasif'}</span></span><span class="m">${esc(v.bolum||'—')} · ${esc(v.sirket||'—')} · giriş ${dTR(v.giris)||'—'}${v.cikis?' · çıkış '+dTR(v.cikis):''}${kim(r)}</span><span class="m">${v.soz?'<span class="pill ok">Söz.</span>':'<span class="pill w">Söz. yok</span>'}</span></button>`}).join('')}</div>`:emptyC('Kişi yok','Plato ekibine katılan herkesi buradan ekle: departman, şirket, giriş tarihi, sözleşme.')}
+  el.innerHTML=L.length?`<div class="list">${L.map(r=>{const v=r.veri;return `<button class="it" data-rec="${esc(r.id)}"><span class="t">${esc(v.ad)}</span><span><span class="pill ${v.durum==='AKTİF'?'on':''}">${v.durum==='AKTİF'?'Aktif':'Pasif'}</span></span><span class="m">${esc(v.bolum||'—')} · ${esc(v.sirket||'—')} · giriş ${dTR(v.giris)||'—'}${v.cikis?' · çıkış '+dTR(v.cikis):''}${kim(r)}</span><span class="m">${v.soz?'<span class="pill ok">Söz.</span>':'<span class="pill w">Söz. yok</span>'}</span></button>`}).join('')}</div>`:emptyC('Kişi yok','Bu filmin plato ekibine katılan herkesi buradan ekle: departman, şirket, giriş tarihi, sözleşme.')}
  else{const L=[...Q].sort((a,b)=>(+b.veri.hafta||0)-(+a.veri.hafta||0)||nat(a.veri.grup,b.veri.grup));
   el.innerHTML=L.length?`<div class="card" style="padding:4px 14px"><table class="stack"><thead><tr><th>Hafta</th><th>Grup</th><th class="r">Kişi</th><th class="r">Normal</th><th class="r">FM</th><th class="r">Toplam</th>${isY()?'<th>Giren</th>':''}</tr></thead><tbody>${L.map(r=>{const v=r.veri;return `<tr data-rec="${esc(r.id)}" style="cursor:pointer"><td>${esc(v.hafta)}. hafta</td><td>${esc(v.grup)}</td><td class="r">${v.sayi??''}</td><td class="r">${TL(v.normal)}</td><td class="r">${TL(v.fm)}</td><td class="r"><b>${TL((+v.normal||0)+(+v.fm||0))}</b></td>${isY()?`<td>${esc(r.sahip_ad)}</td>`:''}</tr>`}).join('')}</tbody></table></div>`:emptyC('Puantaj yok','Her hafta sonunda grup grup gir: kişi sayısı, normal mesai ve fazla mesai tutarı.')}};
 
 V.cari=()=>{fab('odeme','Ödeme gir');const C=by('cari'),O=by('odeme');const f=S.f.c||(S.f.c={tab:'cari'});
  const T=C.reduce((s,c)=>s+(+c.veri.toplam||0),0),Od=O.reduce((s,o)=>s+(+o.veri.tutar||0),0);
- M().innerHTML=head('Cariler & Ödemeler',isY()?'Tüm tedarikçi hesapları ve yapılan ödemeler':'Senin girdiğin cariler ve ödemeler',addBtn('cari','Cari ekle')+addBtn('odeme','Ödeme gir'))+
+ M().innerHTML=head('Cariler & Ödemeler',isY()?'Bu filmin tüm tedarikçi hesapları ve ödemeleri':'Bu filmde senin girdiğin cariler ve ödemeler',addBtn('cari','Cari ekle')+addBtn('odeme','Ödeme gir'))+
  `<div class="grid g4"><div class="card kpi"><div class="l">Toplam iş / fatura</div><div class="num">${TLk(T)}</div><div class="s">${C.length} cari</div></div><div class="card kpi"><div class="l">Ödenen</div><div class="num">${TLk(Od)}</div><div class="s">${O.length} ödeme</div></div><div class="card kpi"><div class="l">Kalan borç</div><div class="num" style="color:${T-Od>0?'var(--rec)':'var(--ok)'}">${TLk(C.reduce((s,c)=>s+kalan(c),0))}</div></div></div>
  <div class="filt"><div class="seg" id="ct"><button data-t="cari" class="${f.tab==='cari'?'on':''}">Cariler</button><button data-t="odeme" class="${f.tab==='odeme'?'on':''}">Ödemeler</button></div></div><div id="cl"></div>`;
  document.querySelectorAll('#ct button').forEach(b=>b.onclick=()=>{f.tab=b.dataset.t;V.cari();wire()});
@@ -338,16 +400,23 @@ V.cari=()=>{fab('odeme','Ödeme gir');const C=by('cari'),O=by('odeme');const f=S
 
 V.butce=()=>{fab('butce','Kalem ekle');const B=by('butce');const gt=by('gider').reduce((s,r)=>s+gTot(r.veri),0),pt=by('puantaj').reduce((s,r)=>s+(+r.veri.normal||0)+(+r.veri.fm||0),0);
  const bo=B.reduce((s,r)=>s+(+r.veri.ongorulen||0),0),bg=B.reduce((s,r)=>s+(+r.veri.gerceklesen||0),0);
- M().innerHTML=head('Bütçe','Öngörülen ve gerçekleşen, ana kalem bazında',addBtn('butce','Kalem ekle'))+
+ M().innerHTML=head('Bütçe','Bu filmin öngörülen ve gerçekleşen bütçesi',addBtn('butce','Kalem ekle'))+
  `<div class="grid g4"><div class="card kpi"><div class="l">Öngörülen</div><div class="num">${TLk(bo)}</div></div><div class="card kpi"><div class="l">Gerçekleşen (bütçe kalemleri)</div><div class="num" style="color:${bg>bo&&bo?'var(--rec)':'inherit'}">${TLk(bg)}</div><div class="s">${bo?(bg>bo?'+':'')+Math.round((bg/bo-1)*100)+'%':''}</div></div>
  <div class="card kpi"><div class="l">Ekiplerin girdiği harcama</div><div class="num">${TLk(gt+pt)}</div><div class="s">gider ${TLk(gt)} + puantaj ${TLk(pt)}</div></div></div>
  <div class="grid g2 sec">${B.length?B.map(r=>{const v=r.veri,x=v.ongorulen?v.gerceklesen/v.ongorulen:0;return `<button class="card it" style="display:block" data-rec="${esc(r.id)}"><b>${esc(v.ad)}</b><div class="meter"><i class="${x>1?'over':''}" style="width:${Math.min(100,x*100)}%"></i></div><div class="note" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Gerçekleşen ${TL(v.gerceklesen)}</span><span>Öngörülen ${TL(v.ongorulen)}${v.ongorulen?' · '+(x>1?'+':'')+Math.round((x-1)*100)+'%':''}</span></div></button>`}).join(''):emptyC('Bütçe kalemi yok','Ana kalemleri ve öngörülen tutarları gir; gerçekleşen tutarları haftalık güncelle.')}</div>`};
 
-V.kisi=()=>{fab(null);M().innerHTML=head('Kullanıcılar','Kim hangi başlığa giriş yapar? Rolü değiştirince ekranı anında değişir.')+
- `<div class="card" style="padding:4px 14px"><table class="stack"><thead><tr><th>Ad</th><th>E-posta</th><th class="r">Kayıt</th><th>Başlık</th></tr></thead><tbody>${S.users.map(u=>`<tr><td><b>${esc(u.ad)}</b>${u.rol==='beklemede'?' <span class="pill on">Yeni</span>':''}</td><td>${esc(u.email)}</td><td class="r">${S.R.filter(r=>r.sahip===u.id).length}</td><td><select data-u="${esc(u.id)}" style="min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 8px" ${u.id===S.me.id?'disabled title="Kendi rolünü değiştiremezsin"':''}>${Object.entries(ROLLER).map(([k,l])=>`<option value="${k}"${u.rol===k?' selected':''}>${l}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
- <div class="card sec"><h2 class="h2">Yeni kişi nasıl eklenir?</h2><p class="note" style="font-size:15px">Kişi bu adresi açar, <b>Hesap oluştur</b> der ve kendi e-postası ve şifresiyle kaydolur. Burada <span class="pill on">Yeni</span> olarak görünür; ona başlık seçtiğin an kendi ekranı açılır.${DB.mode==='demo'?' <b>Demo modunda</b> hesaplar bu cihazda tutulduğu için deneme amaçlı aynı cihazdan kaydolup çıkış-giriş yapabilirsin.':''}</p>
- <div class="ck note" style="margin-top:10px;font-size:14px;display:grid;gap:6px"><div><b>Set / Reji:</b> giderler</div><div><b>Sanat / Plato:</b> ekip ve haftalık puantaj</div><div><b>Muhasebe:</b> cariler ve ödemeler</div><div><b>Yapım:</b> hepsi + bütçe + kullanıcılar</div></div></div>`;
- document.querySelectorAll('[data-u]').forEach(s=>s.onchange=async()=>{try{await DB.setRole(s.dataset.u,s.value);toast('Başlık atandı');reload()}catch(e){toast(e.message)}})};
+V.uye=()=>{fab(null);const mem=S.members,U=S.users;const inF=u=>mem.find(m=>m.user_id===u.id);
+ const list=U.filter(u=>u.rol!=='yapim'&&inF(u)),out=U.filter(u=>u.rol!=='yapim'&&!inF(u)),yap=U.filter(u=>u.rol==='yapim');
+ const sel=(u,r)=>`<select data-m="${esc(u.id)}" style="min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 8px">${r?'':'<option value="">Başlık seç…</option>'}${Object.entries(FROL).map(([k,l])=>`<option value="${k}"${r===k?' selected':''}>${l}</option>`).join('')}</select>`;
+ M().innerHTML=head('Film ekibi',`“${esc(S.film.ad)}” filminde kim hangi başlığa giriş yapar`)+
+ `<div class="card" style="padding:4px 14px"><table class="stack"><thead><tr><th>Ad</th><th>E-posta</th><th class="r">Kayıt</th><th>Bu filmdeki başlığı</th><th></th></tr></thead><tbody>
+ ${yap.map(u=>`<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td class="r">${S.R.filter(r=>r.sahip===u.id).length}</td><td><span class="pill on">Yapım · tüm filmler</span></td><td></td></tr>`).join('')}
+ ${list.map(u=>`<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td class="r">${S.R.filter(r=>r.sahip===u.id).length}</td><td>${sel(u,inF(u).rol)}</td><td class="r"><button class="btn ghost sm" data-rm="${esc(u.id)}">Filmden çıkar</button></td></tr>`).join('')}</tbody></table></div>
+ <div class="card sec"><h2 class="h2">Filme kişi ekle</h2>${out.length?`<table class="stack"><thead><tr><th>Ad</th><th>E-posta</th><th>Durum</th><th>Başlık ver</th></tr></thead><tbody>${out.map(u=>`<tr><td><b>${esc(u.ad)}</b></td><td>${esc(u.email)}</td><td>${u.rol==='beklemede'?'<span class="pill on">Yeni kayıt</span>':'<span class="pill">Başka filmde</span>'}</td><td>${sel(u,'')}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Eklenecek kimse yok.</p>'}
+ <p class="note" style="font-size:15px;margin-top:12px">Yeni kişi siteyi açıp <b>Hesap oluştur</b> der, burada “Yeni kayıt” olarak görünür. Başlığını seçtiğin an bu film onun ekranında açılır. Aynı kişiye başka filmde farklı başlık verebilirsin.${DB.mode==='demo'?' <b>Demo modunda</b> hesaplar bu cihazda tutulur; denemek için aynı cihazdan çıkış yapıp ikinci bir hesap açabilirsin.':''}</p>
+ <div class="note" style="margin-top:10px;font-size:14px;display:grid;gap:6px"><div><b>Yapımcı:</b> bu filmdeki her şey</div><div><b>Set / Reji:</b> giderler</div><div><b>Sanat / Plato:</b> ekip ve haftalık puantaj</div><div><b>Muhasebe:</b> cariler ve ödemeler</div></div></div>`;
+ document.querySelectorAll('[data-m]').forEach(s=>s.onchange=async()=>{if(!s.value)return;try{await DB.setMember(S.film.id,s.dataset.m,s.value);toast('Başlık verildi');reload()}catch(e){toast(e.message)}});
+ document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{if(!b.dataset.c){b.dataset.c=1;b.textContent='Emin misin?';return}try{await DB.removeMember(S.film.id,b.dataset.rm);toast('Filmden çıkarıldı');reload()}catch(e){toast(e.message)}})};
 
 start().catch(e=>{console.error(e);loginView('Bağlantı kurulamadı: '+e.message)});
 }

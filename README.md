@@ -1,15 +1,15 @@
 # SetDefter
 
-Film setleri için tek panelli kayıt sistemi. Herkes kendi hesabıyla giriş yapar ve sadece kendi başlığına kayıt girer. Yapım ofisi bütün kayıtları görür.
+Film setleri için kayıt sistemi. En üstte **filmler** var, her filmin altında kendi başlıkları açılıyor. Herkes kendi hesabıyla giriş yapıyor ve sadece kendisine verilen filmde, kendi başlığına kayıt giriyor.
 
-| Rol | Başlık | Görür |
+| Film rolü | Başlık | Görür |
 |---|---|---|
-| Yapım | Özet, Giderler, Ekip & Puantaj, Cariler & Ödemeler, Bütçe, Kullanıcılar | Her şeyi |
+| Yapımcı | Özet, Giderler, Ekip & Puantaj, Cariler & Ödemeler, Bütçe | O filmdeki her şeyi |
 | Set / Reji | Giderler | Kendi girdiklerini |
 | Sanat / Plato | Ekip & Puantaj | Kendi girdiklerini |
 | Muhasebe | Cariler & Ödemeler | Kendi girdiklerini |
 
-İlk açılan hesap **Yapım** olur. Sonradan kaydolanlar, Yapım onlara Kullanıcılar sekmesinden başlık atayana kadar onay bekler.
+İlk açılan hesap genel **Yapım** olur: film açar, her filmi görür, kişileri filmlere ekler ("Film ekibi" sekmesi). Aynı kişi farklı filmlerde farklı rollerde olabilir. Sonradan kaydolanlar bir filme eklenene kadar bekler.
 
 ## Çalışma modları
 
