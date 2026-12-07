@@ -18,17 +18,18 @@ Film setleri için kayıt sistemi. Bir admin paneli var; kullanıcı adı ve şi
 
 Başka hiçbir servise, anahtara ya da token'a gerek yok.
 
-## Cloudflare'de yayın (önerilen, kurye uygulaması gibi)
+## Cloudflare'de yayın (kurye uygulaması gibi)
 
-1. dash.cloudflare.com › **Workers & Pages** › Create › **Pages** › Connect to Git › `setdefter` reposu › Framework: None, build komutu boş › Save and Deploy.
-2. **Storage & Databases › D1** › Create › adı `setdefter`.
-3. Pages projesi › **Settings › Bindings** › Add › D1 database › Variable name: `DB`, veritabanı: `setdefter` › Save.
-4. **Deployments** › son yayında **Retry deployment**.
-5. `setdefter.pages.dev` adresini aç › **Admin hesabını oluştur**.
+1. dash.cloudflare.com › Workers & Pages › **Create application › From Git repository › Continue with GitHub** › `setdefter`.
+2. Ayarlara dokunma (Deploy command: `npx wrangler deploy`) › **Deploy**.
+3. İlk yayında Cloudflare `setdefter` adlı D1 veritabanını kendisi oluşturur ve bağlar.
+4. `setdefter.<hesap>.workers.dev` adresini aç › **Admin hesabını oluştur**.
 
-Sunucu kodu `functions/api.js`. Tablolar ilk istekte kendiliğinden kurulur. GitHub'a her gönderimde site kendini günceller.
+Dosyalar: `public/` ekranlar, `src/api.js` sunucu (giriş, yetki, kayıtlar), `wrangler.jsonc` ayar. GitHub'a her gönderimde site kendini günceller.
 
-## Hostinge yükleme (alternatif)
+## PHP hostinge yükleme (alternatif)
+
+`public/` klasörünün içindekileri (index.html, api.php, config.js) hostinge yükle.
 
 1. PHP 8 çalışan herhangi bir hosting (cPanel / Linux paketleri olur).
 2. Bu dosyaları hostingin `public_html` klasörüne (ya da bir alt klasöre) yükle.

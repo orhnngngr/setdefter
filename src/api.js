@@ -1,6 +1,6 @@
-// SetDefter sunucusu (Cloudflare Pages Functions + D1).
+// SetDefter sunucusu (Cloudflare Worker + D1).
 // Kullanıcı adı + şifre burada doğrulanır, yetkiler burada kontrol edilir.
-// Gerekli tek ayar: Pages projesine "DB" adıyla bir D1 veritabanı bağlamak.
+// Veritabanı wrangler.jsonc'deki DB bağlantısıdır; ilk yayında Cloudflare kendiliğinden oluşturur.
 
 const YAZAR = { yapim: ['gider','personel','puantaj','cari','odeme','butce'], reji: ['gider'], plato: ['personel','puantaj'], muhasebe: ['cari','odeme'] };
 const FROL = ['yapim','reji','plato','muhasebe'];
@@ -45,10 +45,9 @@ function cleanU(u) {
 }
 const rec = (r) => ({ ...r, veri: JSON.parse(r.veri || '{}') });
 
-export async function onRequest(ctx) {
-  const { request, env } = ctx;
+export async function handle(request, env) {
   const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra } });
-  if (!env.DB) return json({ hata: 'Veritabanı bağlı değil: Pages projesine DB adıyla D1 veritabanı bağlayın.' }, 500);
+  if (!env.DB) return json({ hata: 'Veritabanı bağlı değil (DB).' }, 500);
   const db = env.DB;
   const one = (sql, ...p) => db.prepare(sql).bind(...p).first();
   const all = async (sql, ...p) => (await db.prepare(sql).bind(...p).all()).results;

@@ -1,0 +1,9 @@
+{
+  // SetDefter: Cloudflare Worker + statik dosyalar + D1 veritabanı
+  "name": "setdefter",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-07-01",
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  // database_id yok: ilk "wrangler deploy"da Cloudflare veritabanını kendisi oluşturur
+  "d1_databases": [{ "binding": "DB", "database_name": "setdefter" }]
+}
