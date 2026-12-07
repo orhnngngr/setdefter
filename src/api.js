@@ -24,7 +24,10 @@ async function tohumla(db) {
   const surum = String(TOHUM.surum || '1');
   const v = await db.prepare("SELECT v FROM ayarlar WHERE k='tohum'").first();
   if (v && v.v === surum) return;
-  for (const f of TOHUM.films) {
+  for (const f0 of TOHUM.films) {
+    // Aynı adda film zaten açılmışsa veriler onun içine yüklenir
+    const ayni = await db.prepare("SELECT id FROM filmler WHERE lower(trim(ad))=lower(trim(?)) ORDER BY created_at LIMIT 1").bind(f0.esles || f0.ad).first();
+    const f = ayni ? { ...f0, id: ayni.id } : f0;
     await db.prepare('INSERT OR IGNORE INTO filmler (id, ad, tur, durum, baslangic, bitis, not_, created_at) VALUES (?,?,?,?,?,?,?,?)')
       .bind(f.id, f.ad, f.tur ?? null, f.durum ?? null, f.baslangic || null, f.bitis || null, f.not_ ?? null, f.created_at || new Date().toISOString()).run();
     const K = f.kayitlar || [];
