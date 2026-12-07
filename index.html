@@ -59,7 +59,7 @@ main{max-width:1240px;margin:0 auto;padding:22px max(16px,env(safe-area-inset-le
 .filt{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 12px;align-items:center}
 .filt input,.filt select{min-height:44px;font-size:16px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:0 12px}
 .filt input[type=search]{flex:1 1 220px}.filt select{flex:0 1 200px}
-.seg{display:inline-flex;background:var(--con);border-radius:10px;padding:3px}.seg button{border:0;background:none;min-height:38px;padding:0 14px;border-radius:8px;cursor:pointer;font-weight:500;font-size:14px}.seg button.on{background:var(--card);box-shadow:0 1px 3px #0002}
+.seg{display:inline-flex;background:var(--con);border-radius:10px;padding:3px}.seg button{border:0;background:none;min-height:38px;padding:0 14px;border-radius:8px;cursor:pointer;font-weight:500;font-size:14px}.seg button.on{background:var(--ink);color:var(--bg);box-shadow:0 1px 3px #0002}
 .list{display:grid;gap:8px}
 .it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;text-align:left;width:100%}
 .it .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.it .m{font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -154,8 +154,8 @@ const uid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Mat
 function Demo(){const K='setdefter-demo';let D;try{D=JSON.parse(localStorage.getItem(K))}catch(e){}D=D||{users:[],recs:[],session:null};
  const save=()=>{try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}};
  const me=()=>{const u=D.users.find(u=>u.id===D.session);return u?{id:u.id,ad:u.ad,email:u.email,rol:u.rol}:null};
- return{mode:'demo',me,init:async()=>me(),
-  async signIn(email,pw){const u=D.users.find(u=>u.email===email.trim().toLowerCase());if(!u||u.pw!==await hash(pw))throw new Error('E-posta ya da şifre hatalı');D.session=u.id;save();return me()},
+ return{mode:'demo',me,init:async()=>me(),count:()=>D.users.length,
+  async signIn(email,pw){const u=D.users.find(u=>u.email===email.trim().toLowerCase());if(!u)throw new Error(D.users.length?'Bu e-postayla hesap yok. Önce “Hesap oluştur” sekmesinden kaydol.':'Henüz hiç hesap yok. “Hesap oluştur” sekmesinden ilk hesabı aç; ilk hesap Yapım olur.');if(u.pw!==await hash(pw))throw new Error('Şifre hatalı');D.session=u.id;save();return me()},
   async signUp(ad,email,pw){email=email.trim().toLowerCase();if(D.users.some(u=>u.email===email))throw new Error('Bu e-posta zaten kayıtlı');
    const u={id:uid(),ad:ad.trim(),email,pw:await hash(pw),rol:D.users.length?'beklemede':'yapim'};D.users.push(u);D.session=u.id;save();return me()},
   async signOut(){D.session=null;save()},
@@ -203,6 +203,7 @@ function loginView(msg){$('#tabs').innerHTML='';$('#who').innerHTML='';$('#fab')
  <p class="note" data-up hidden>İlk açılan hesap Yapım (yönetici) olur. Sonrakiler, Yapım başlık atayana kadar onay bekler.</p></form></div>`;
  let mode='in';const f=$('#lf');
  document.querySelectorAll('.login .seg button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('.login .seg button').forEach(x=>x.classList.toggle('on',x===b));f.querySelectorAll('[data-up]').forEach(x=>x.hidden=mode!=='up');$('#lb').textContent=mode==='up'?'Hesap oluştur':'Giriş yap';$('#le').textContent=''});
+ if(DB.count&&!DB.count())document.querySelector('.login .seg button[data-m=up]').click();
  f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));const er=$('#le');
   if(!d.email||!d.pw)return er.textContent='E-posta ve şifre gerekli';if(d.pw.length<6)return er.textContent='Şifre en az 6 karakter olmalı';if(mode==='up'&&!d.ad.trim())return er.textContent='Ad soyad gerekli';
   $('#lb').disabled=true;try{const r=mode==='up'?await DB.signUp(d.ad,d.email,d.pw):await DB.signIn(d.email,d.pw);
