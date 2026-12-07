@@ -14,8 +14,28 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS kayitlar (id TEXT PRIMARY KEY, film_id TEXT NOT NULL, tur TEXT NOT NULL, sahip TEXT NOT NULL, sahip_ad TEXT, rol TEXT, veri TEXT NOT NULL, created_at TEXT, updated_at TEXT)",
   "CREATE INDEX IF NOT EXISTS kayit_film ON kayitlar(film_id)",
   "CREATE TABLE IF NOT EXISTS secenekler (tur TEXT NOT NULL, deger TEXT NOT NULL, PRIMARY KEY (tur, deger))",
+  "CREATE TABLE IF NOT EXISTS ayarlar (k TEXT PRIMARY KEY, v TEXT)",
 ];
 let hazir = false;
+import TOHUM from './tohum.js';
+// Excel verileri sisteme bir kez, kendiliğinden yüklenir (dosya yükleme yok).
+async function tohumla(db) {
+  if (!TOHUM || !TOHUM.films) return;
+  const surum = String(TOHUM.surum || '1');
+  const v = await db.prepare("SELECT v FROM ayarlar WHERE k='tohum'").first();
+  if (v && v.v === surum) return;
+  for (const f of TOHUM.films) {
+    await db.prepare('INSERT OR IGNORE INTO filmler (id, ad, tur, durum, baslangic, bitis, not_, created_at) VALUES (?,?,?,?,?,?,?,?)')
+      .bind(f.id, f.ad, f.tur ?? null, f.durum ?? null, f.baslangic || null, f.bitis || null, f.not_ ?? null, f.created_at || new Date().toISOString()).run();
+    const K = f.kayitlar || [];
+    for (let i = 0; i < K.length; i += 400) {
+      const rows = K.slice(i, i + 400).map((r) => ({ id: r.id, tur: r.tur, sahip_ad: r.sahip_ad || 'Excel arşivi', veri: JSON.stringify(r.veri || {}), created_at: r.created_at }));
+      await db.prepare(`INSERT OR IGNORE INTO kayitlar (id, film_id, tur, sahip, sahip_ad, rol, veri, created_at)
+        SELECT json_extract(value,'$.id'), ?, json_extract(value,'$.tur'), 'excel', json_extract(value,'$.sahip_ad'), 'yapim', json_extract(value,'$.veri'), json_extract(value,'$.created_at') FROM json_each(?)`).bind(f.id, JSON.stringify(rows)).run();
+    }
+  }
+  await db.prepare("INSERT INTO ayarlar (k, v) VALUES ('tohum', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(surum).run();
+}
 
 class Hata extends Error { constructor(m, k = 400) { super(m); this.kod = k; } }
 const now = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -54,7 +74,7 @@ export async function handle(request, env) {
   const run = (sql, ...p) => db.prepare(sql).bind(...p).run();
 
   try {
-    if (!hazir) { await db.batch(SCHEMA.map((s) => db.prepare(s))); hazir = true; }
+    if (!hazir) { await db.batch(SCHEMA.map((s) => db.prepare(s))); await tohumla(db); hazir = true; }
     const url = new URL(request.url);
     const a = url.searchParams.get('a') || '';
     let inp = {};
