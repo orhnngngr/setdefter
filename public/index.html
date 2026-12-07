@@ -332,7 +332,7 @@ async function route(){if(MOD==='kapi')return landingView();if(!S.me)return;cons
  if(!S.film||S.film.id!==f.id)S.f={};S.film=f;S.view=P.tabs.some(t=>t[0]===p[1])?p[1]:P.tabs[0][0];
  $('#tabs').innerHTML=`<div class="fbar">${fs.length>1?`<a class="back" href="#">‹ Filmler</a>`:''}<span class="fname">${esc(f.ad)}</span></div><div>${P.tabs.map(([k,l])=>`<a href="#${f.id}/${k}" class="${k===S.view?'on':''}">${l}</a>`).join('')}</div>`;
  await reload()}
-window.addEventListener('hashchange',route);
+window.addEventListener('hashchange',()=>{document.querySelectorAll('.ov').forEach(o=>o.remove());route()});
 async function reload(){if(!S.film)return;try{S.R=await DB.list(S.film.id);if(gY()){S.members=await DB.members(S.film.id);S.users=await DB.users()}}catch(e){toast(e.message)}draw()}
 
 /* ================= yönetim paneli ana sayfa ================= */
@@ -341,10 +341,8 @@ function homeView(){$('#fab').hidden=true;
  ${S.films.length?`<div class="films">${S.films.map(f=>`<a class="card film" href="#film/${esc(f.id)}/ozet"><div class="ft"><span class="pill">${esc(f.tur||'Proje')}</span><span class="pill ${f.durum==='Çekimde'?'on':''}">${esc(f.durum||'')}</span></div><h2>${esc(f.ad)}</h2>
   <div class="note">${f.baslangic?dTR(f.baslangic)+(f.bitis?' – '+dTR(f.bitis):''):'Tarih girilmedi'} · ${Object.keys(f.uyeler||{}).length} kişi</div>${gY()?`<div class="ft"><button class="btn ghost sm" data-ef="${esc(f.id)}" style="margin-left:auto">Düzenle</button></div>`:''}</a>`).join('')}</div>`
  :`<div class="card empty"><h2>İlk filmi aç</h2><p>Her film kendi gideri, personeli ve maliyetiyle ayrı tutulur.</p><button class="btn rec" id="nf2">+ Yeni film</button></div>`}
- ${gY()?`<div class="card sec"><h2 class="h2">Platform giriş adresleri</h2><p class="note" style="font-size:15px;margin:0 0 12px">Ekibine kendi platformunun adresini ver. Kişi sadece o adresten, kendi kullanıcı adı ve şifresiyle girer.</p>
- <div class="rows">${Object.values(PL).map(P=>`<div class="rw" style="grid-template-columns:minmax(0,9em) minmax(0,1fr) auto"><b>${P.ad}</b><code style="overflow-wrap:anywhere">${esc(location.origin+P.yol)}</code><button class="btn ghost sm" data-cp="${esc(location.origin+P.yol)}">Kopyala</button></div>`).join('')}</div></div>`:''}`;
+`;
  [$('#nf'),$('#nf2')].forEach(b=>b&&(b.onclick=()=>filmForm()));$('#sh')&&($('#sh').onclick=shareForm);$('#imp')&&($('#imp').onclick=importForm);$('#imp2')&&($('#imp2').onclick=importForm);
- document.querySelectorAll('[data-cp]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.cp);toast('Kopyalandı')}catch(e){toast(b.dataset.cp)}});
  document.querySelectorAll('[data-ef]').forEach(b=>b.onclick=e=>{e.preventDefault();filmForm(S.films.find(f=>f.id===b.dataset.ef))})}
 function platHome(P,fs){$('#fab').hidden=true;
  M().innerHTML=head(P.ad,'Hangi filmde çalışacaksın?')+`<div class="films">${fs.map(f=>`<a class="card film" href="#${esc(f.id)}"><div class="ft"><span class="pill">${esc(f.tur||'Proje')}</span><span class="pill ${f.durum==='Çekimde'?'on':''}">${esc(f.durum||'')}</span></div><h2>${esc(f.ad)}</h2><div class="note">${f.baslangic?dTR(f.baslangic):'Tarih girilmedi'}</div></a>`).join('')}</div>`}
