@@ -85,3 +85,23 @@ create policy "kayit_duzenle" on public.kayitlar for update
 drop policy if exists "kayit_sil" on public.kayitlar;
 create policy "kayit_sil" on public.kayitlar for delete
   using (sahip = auth.uid() or public.is_yapim());
+
+-- 6) Ortak seçenek listeleri (masraf kalemi, bölüm, cari, grup)
+--    Biri listede olmayan yeni bir değer yazınca herkesin listesine eklenir.
+create table if not exists public.secenekler (
+  tur text not null check (tur in ('kat','bolum','cariad','grup')),
+  deger text not null,
+  ekleyen uuid default auth.uid() references auth.users on delete set null,
+  created_at timestamptz not null default now(),
+  primary key (tur, deger)
+);
+alter table public.secenekler enable row level security;
+drop policy if exists "secenek_oku" on public.secenekler;
+create policy "secenek_oku" on public.secenekler for select
+  using (auth.uid() is not null and public.my_rol() <> 'beklemede');
+drop policy if exists "secenek_ekle" on public.secenekler;
+create policy "secenek_ekle" on public.secenekler for insert
+  with check (auth.uid() is not null and public.my_rol() <> 'beklemede');
+drop policy if exists "secenek_sil" on public.secenekler;
+create policy "secenek_sil" on public.secenekler for delete
+  using (public.is_yapim());

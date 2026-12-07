@@ -151,7 +151,7 @@ async function hash(s){try{const b=await crypto.subtle.digest('SHA-256',new Text
 const uid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));
 
 /* ================= depolama: demo (bu cihaz) ================= */
-function Demo(){const K='setdefter-demo';let D;try{D=JSON.parse(localStorage.getItem(K))}catch(e){}D=D||{users:[],recs:[],session:null};
+function Demo(){const K='setdefter-demo';let D;try{D=JSON.parse(localStorage.getItem(K))}catch(e){}D=D||{users:[],recs:[],session:null};D.opts=D.opts||[];
  const save=()=>{try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}};
  const me=()=>{const u=D.users.find(u=>u.id===D.session);return u?{id:u.id,ad:u.ad,email:u.email,rol:u.rol}:null};
  return{mode:'demo',me,init:async()=>me(),count:()=>D.users.length,
@@ -164,7 +164,9 @@ function Demo(){const K='setdefter-demo';let D;try{D=JSON.parse(localStorage.get
   async update(id,veri){const m=me(),r=D.recs.find(r=>r.id===id);if(!r||(r.sahip!==m.id&&m.rol!=='yapim'))throw new Error('Yetki yok');r.veri=veri;r.updated_at=new Date().toISOString();save()},
   async remove(id){const m=me();D.recs=D.recs.filter(r=>!(r.id===id&&(r.sahip===m.id||m.rol==='yapim')));save()},
   async users(){return D.users.map(({pw,...u})=>u)},
-  async setRole(id,rol){const u=D.users.find(u=>u.id===id);if(u){u.rol=rol;save()}}}}
+  async setRole(id,rol){const u=D.users.find(u=>u.id===id);if(u){u.rol=rol;save()}},
+  async opts(){return D.opts},
+  async addOpt(tur,deger){if(!D.opts.some(o=>o.tur===tur&&o.deger===deger)){D.opts.push({tur,deger});save()}}}}
 
 /* ================= depolama: bulut (Supabase) ================= */
 function Bulut(){const sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey);let M=null;
@@ -181,17 +183,19 @@ function Bulut(){const sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supab
   async update(id,veri){const{error}=await sb.from('kayitlar').update({veri,updated_at:new Date().toISOString()}).eq('id',id);if(error)throw tr(error)},
   async remove(id){const{error}=await sb.from('kayitlar').delete().eq('id',id);if(error)throw tr(error)},
   async users(){const{data,error}=await sb.from('profiles').select('*').order('created_at');if(error)throw tr(error);return data},
-  async setRole(id,rol){const{error}=await sb.from('profiles').update({rol}).eq('id',id);if(error)throw tr(error)}}}
+  async setRole(id,rol){const{error}=await sb.from('profiles').update({rol}).eq('id',id);if(error)throw tr(error)},
+  async opts(){const{data,error}=await sb.from('secenekler').select('tur,deger').limit(10000);if(error)return[];return data},
+  async addOpt(tur,deger){await sb.from('secenekler').upsert({tur,deger},{onConflict:'tur,deger',ignoreDuplicates:true})}}}
 
 const DB=(CFG.supabaseUrl&&CFG.supabaseKey&&window.supabase)?Bulut():Demo();
 $('#demo').hidden=DB.mode!=='demo';
 
 /* ================= durum ================= */
-const S={me:null,R:[],users:[],view:'',f:{}};
+const S={me:null,R:[],users:[],opts:[],view:'',f:{}};
 const by=t=>S.R.filter(r=>r.tur===t);
 const canW=t=>S.me&&YAZAR[S.me.rol].includes(t);
 const isY=()=>S.me&&S.me.rol==='yapim';
-async function reload(){try{S.R=await DB.list();if(isY())S.users=await DB.users()}catch(e){toast(e.message)}draw()}
+async function reload(){try{S.R=await DB.list();S.opts=await DB.opts();if(isY())S.users=await DB.users()}catch(e){toast(e.message)}draw()}
 const M=()=>$('#main');
 
 /* ================= giriş ================= */
@@ -223,13 +227,14 @@ if(DB.mode==='bulut')setInterval(()=>{if(S.me&&document.visibilityState==='visib
 
 /* ================= form ================= */
 function form(tur,rec){const F=FORMS[tur],v={...(rec?.veri||{})};if(!rec)F.f.forEach(([k,,,o={}])=>{if(o.def!=null)v[k]=o.def==='today'?today():o.def});
- const lists={kat:uniq([...KAT,...by('gider').map(r=>r.veri.tip)]),bolum:uniq(by('gider').map(r=>r.veri.bolum)),cariad:uniq([...by('gider').map(r=>r.veri.cari),...by('cari').map(r=>r.veri.ad)]),grup:uniq([...GRUP,...by('personel').map(r=>r.veri.bolum),...by('puantaj').map(r=>r.veri.grup)])};
+ const op=t=>S.opts.filter(o=>o.tur===t).map(o=>o.deger);
+ const lists={kat:uniq([...KAT,...op('kat'),...by('gider').map(r=>r.veri.tip)]),bolum:uniq([...op('bolum'),...by('gider').map(r=>r.veri.bolum)]),cariad:uniq([...op('cariad'),...by('gider').map(r=>r.veri.cari),...by('cari').map(r=>r.veri.ad)]),grup:uniq([...GRUP,...op('grup'),...by('personel').map(r=>r.veri.bolum),...by('puantaj').map(r=>r.veri.grup)])};
  const html=F.f.map(([k,l,t,o={}])=>{const w=o.w?' class="w"':'',val=esc(v[k]??'');
   if(t==='select')return `<label${w}>${l}<select name="${k}">${o.opts.map(x=>{const[a,b]=Array.isArray(x)?x:[x,x||'—'];return `<option value="${esc(a)}"${String(v[k]??'')===String(a)?' selected':''}>${esc(b)}</option>`}).join('')}</select></label>`;
   if(t==='checks')return `<div class="w ck">${o.items.map(([a,b])=>`<label><input type="checkbox" name="${a}"${v[a]?' checked':''}>${b}</label>`).join('')}</div>`;
   if(t==='textarea')return `<label${w}>${l}<textarea name="${k}">${val}</textarea></label>`;
   if(t==='cari'){const C=by('cari');return `<label${w}>${l}<select name="${k}" required><option value="">Seç…</option>${C.map(c=>`<option value="${esc(c.id)}"${v[k]===c.id?' selected':''}>${esc(c.veri.ad)} · kalan ${TL(kalan(c))}</option>`).join('')}</select>${C.length?'':'<span class="err">Önce bir cari ekle</span>'}</label>`}
-  return `<label${w}>${l}<input name="${k}" type="${t}" value="${val}"${t==='number'?' step="any" inputmode="decimal"':''}${o.list?` list="dl-${o.list}"`:''}${o.ph?` placeholder="${esc(o.ph)}"`:''}></label>`}).join('')+
+  return `<label${w}>${l}<input name="${k}" type="${t}" value="${val}"${t==='number'?' step="any" inputmode="decimal"':''}${o.list?` list="dl-${o.list}"`:''}${o.ph?` placeholder="${esc(o.ph)}"`:o.list?' placeholder="Yaz ya da listeden seç"':''}></label>`}).join('')+
   (F.tot?`<div class="tot"><small>${tur==='gider'?'Toplam (KDV dahil)':'Toplam'}</small><span class="num" id="ft">0 ₺</span></div>`:'')+
   Object.entries(lists).map(([k,a])=>`<datalist id="dl-${k}">${a.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`).join('');
  const mine=!rec||rec.sahip===S.me.id||isY();
@@ -243,7 +248,9 @@ function form(tur,rec){const F=FORMS[tur],v={...(rec?.veri||{})};if(!rec)F.f.for
  const del=o.querySelector('[data-a=del]');if(del)del.onclick=async()=>{if(!del.dataset.c){del.dataset.c=1;del.textContent='Emin misin? Tekrar bas';del.className='btn rec';return}try{await DB.remove(rec.id);close();toast('Silindi');reload()}catch(e){toast(e.message)}};
  fm.onsubmit=async e=>{e.preventDefault();const d=data();const miss=F.f.filter(([k,,,x={}])=>x.req&&(d[k]==null||d[k]==='')).map(([,l])=>l);
   if(miss.length)return $('#fe').textContent='Eksik: '+miss.join(', ');$('#fs').disabled=true;
-  try{rec?await DB.update(rec.id,d):await DB.add(tur,d);close();toast('Kaydedildi');reload()}catch(x){$('#fe').textContent=x.message;$('#fs').disabled=false}};
+  try{rec?await DB.update(rec.id,d):await DB.add(tur,d);
+   for(const[k,,,x={}]of F.f)if(x.list&&d[k]&&!lists[x.list].includes(d[k]))try{await DB.addOpt(x.list,d[k])}catch(e){}
+   close();toast('Kaydedildi');reload()}catch(x){$('#fe').textContent=x.message;$('#fs').disabled=false}};
  setTimeout(()=>fm.querySelector('input,select')?.focus(),60)}
 
 /* ================= hesaplar ================= */
