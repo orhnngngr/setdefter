@@ -65,3 +65,9 @@ GitHub Pages PHP çalıştırmaz; oradaki adres sadece önizleme (veriler o tara
 - **Bölüm kapanış raporu:** Özet / Yönetmen ekranında "📄 Bölüm raporu" › yazdır › PDF.
 - **Şirket ve marka:** admin panelinden şirket adı, logo ve renk. Her müşteriye ayrı kurulum: aynı repoyu Cloudflare'de farklı adla içe aktar, veritabanı ayrı açılır.
 - **İşlem geçmişi:** kim neyi ne zaman ekledi / değiştirdi / sildi / onayladı; eski ve yeni değerleriyle.
+
+## Yeni özellikler (Aralık 2026, 3. paket)
+- **Gider ↔ cari borcu:** giderde "Nasıl ödendi: Cari hesap (sonra ödenecek)" seçilince tutar aynı isimli carinin borcuna eklenir. Kartı olmayan cariler "Cari kartı olmayan borçlar" kutusunda çıkar, tek tuşla kart açılır.
+- **Bildirimler:** 🔔 zil — muhasebeye "X gider onay bekliyor", gideri girene "reddedildi (sebep)" / "onaylandı". "Bildirimleri aç" ile telefona anlık bildirim (Web Push, VAPID; ücretsiz, harici servis yok). iPhone'da önce ana ekrana eklemek gerekir.
+- **Toplu ödeme:** Cariler & Ödemeler › 💸 Toplu ödeme — carileri seç, tutarları düzelt, tek seferde kaydet.
+- Muhasebe artık filmin tüm cari, ödeme ve bütçe kayıtlarını görür (Excel'den gelenler dahil).

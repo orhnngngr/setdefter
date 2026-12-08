@@ -20,6 +20,9 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS islemler (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, user_id TEXT, ad TEXT, eylem TEXT, tur TEXT, kayit_id TEXT, film_id TEXT, ozet TEXT, once TEXT, sonra TEXT)",
   "CREATE INDEX IF NOT EXISTS islem_kayit ON islemler(kayit_id)",
   "CREATE INDEX IF NOT EXISTS islem_film ON islemler(film_id, id)",
+  "CREATE TABLE IF NOT EXISTS bildirimler (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, at TEXT, baslik TEXT, metin TEXT, url TEXT, etiket TEXT, okundu INTEGER DEFAULT 0)",
+  "CREATE INDEX IF NOT EXISTS bildirim_user ON bildirimler(user_id, id)",
+  "CREATE TABLE IF NOT EXISTS abonelikler (endpoint TEXT PRIMARY KEY, user_id TEXT NOT NULL, p256dh TEXT, auth TEXT, at TEXT)",
 ];
 const GOC = ['ALTER TABLE kayitlar ADD COLUMN onay TEXT', 'ALTER TABLE kayitlar ADD COLUMN onaylayan TEXT', 'ALTER TABLE kayitlar ADD COLUMN onay_at TEXT', 'ALTER TABLE kayitlar ADD COLUMN onay_not TEXT'];
 async function gocler(db) {
@@ -50,6 +53,48 @@ async function tohumla(db) {
   await db.prepare("INSERT INTO ayarlar (k, v) VALUES ('tohum', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(surum).run();
 }
 
+/* ---------- Web Push (VAPID + aes128gcm, RFC 8291/8292): ücretsiz, harici servis yok ---------- */
+const b64u = (u8) => btoa(String.fromCharCode(...new Uint8Array(u8))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (s) => { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); const b = atob(s + '==='.slice((s.length + 3) % 4)); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
+const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+async function vapid(db) {
+  const r = await db.prepare("SELECT v FROM ayarlar WHERE k='vapid'").first();
+  if (r) return JSON.parse(r.v);
+  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const o = { pub: b64u(await crypto.subtle.exportKey('raw', kp.publicKey)), jwk: await crypto.subtle.exportKey('jwk', kp.privateKey) };
+  await db.prepare("INSERT OR IGNORE INTO ayarlar (k, v) VALUES ('vapid', ?)").bind(JSON.stringify(o)).run();
+  return JSON.parse((await db.prepare("SELECT v FROM ayarlar WHERE k='vapid'").first()).v);
+}
+async function hkdf(salt, ikm, info, len) {
+  const k = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, k, len * 8));
+}
+async function pushSifrele(p256dh, auth, metin) {
+  const ua = unb64u(p256dh), sec = unb64u(auth);
+  const as = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const asPub = new Uint8Array(await crypto.subtle.exportKey('raw', as.publicKey));
+  const uaKey = await crypto.subtle.importKey('raw', ua, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const ecdh = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, as.privateKey, 256));
+  const ikm = await hkdf(sec, ecdh, cat(enc.encode('WebPush: info\0'), ua, asPub), 32);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(salt, ikm, enc.encode('Content-Encoding: aes128gcm\0'), 16);
+  const nonce = await hkdf(salt, ikm, enc.encode('Content-Encoding: nonce\0'), 12);
+  const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, cat(enc.encode(metin), new Uint8Array([2]))));
+  return cat(salt, new Uint8Array([0, 0, 16, 0]), new Uint8Array([asPub.length]), asPub, ct);
+}
+async function pushGonder(db, sub, veri) {
+  const v = await vapid(db), aud = new URL(sub.endpoint).origin;
+  const h = b64u(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' }))), p = b64u(enc.encode(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'mailto:bildirim@setdefter.app' })));
+  const key = await crypto.subtle.importKey('jwk', v.jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc.encode(h + '.' + p));
+  const govde = await pushSifrele(sub.p256dh, sub.auth, JSON.stringify(veri));
+  const r = await fetch(sub.endpoint, { method: 'POST', headers: { Authorization: `vapid t=${h}.${p}.${b64u(sig)}, k=${v.pub}`, TTL: '86400', Urgency: 'normal', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream' }, body: govde });
+  if (r.status === 404 || r.status === 410) await db.prepare('DELETE FROM abonelikler WHERE endpoint=?').bind(sub.endpoint).run();
+  return r.status;
+}
+export const _test = { pushSifrele, pushGonder, b64u, unb64u };
+
 class Hata extends Error { constructor(m, k = 400) { super(m); this.kod = k; } }
 const now = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
 const uid = () => crypto.randomUUID();
@@ -78,7 +123,7 @@ function cleanU(u) {
 }
 const rec = (r) => ({ ...r, veri: JSON.parse(r.veri || '{}') });
 
-export async function handle(request, env) {
+export async function handle(request, env, ctx) {
   const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra } });
   if (!env.DB) return json({ hata: 'Veritabanı bağlı değil (DB).' }, 500);
   const db = env.DB;
@@ -110,7 +155,7 @@ export async function handle(request, env) {
     const needAdmin = async () => { const m = await need(); if (m.rol !== 'yapim') throw new Hata('Bu işlem için admin yetkisi gerekli.', 403); return m; };
     const filmRol = async (m, f) => m.rol === 'yapim' ? 'yapim' : (await one('SELECT rol FROM uyeler WHERE film_id=? AND user_id=?', f, m.id))?.rol || null;
     const muhMi = async (m, f) => String((await one('SELECT rol FROM uyeler WHERE film_id=? AND user_id=?', f, m.id))?.rol || '').split(',').includes('muhasebe');
-    const gorur = async (m, x) => x.sahip === m.id || (await filmRol(m, x.film_id)) === 'yapim' || (['gider', 'avans'].includes(x.tur) && await muhMi(m, x.film_id));
+    const gorur = async (m, x) => x.sahip === m.id || (await filmRol(m, x.film_id)) === 'yapim' || (['gider', 'avans', 'cari', 'odeme', 'butce'].includes(x.tur) && await muhMi(m, x.film_id));
     const oturumAc = async (userId, data) => {
       const t = hex(crypto.getRandomValues(new Uint8Array(32)));
       await run('INSERT INTO oturumlar VALUES (?,?,?)', await sha(t), userId, Date.now() + 30 * 864e5);
@@ -122,6 +167,27 @@ export async function handle(request, env) {
     const iz = (m, eylem, o = {}) => run('INSERT INTO islemler (at, user_id, ad, eylem, tur, kayit_id, film_id, ozet, once, sonra) VALUES (?,?,?,?,?,?,?,?,?,?)',
       now(), m?.id || null, m?.ad || null, eylem, o.tur || null, o.kayit_id || null, o.film_id || null, o.ozet ? String(o.ozet).slice(0, 300) : null,
       o.once != null ? String(o.once).slice(0, 4000) : null, o.sonra != null ? String(o.sonra).slice(0, 4000) : null).catch(() => {});
+    // bildirim: uygulama içi kayıt + (istenirse) telefona anlık bildirim
+    const bildir = async (kimler, b) => {
+      for (const u of [...new Set(kimler.filter(Boolean))]) {
+        if (b.etiket) await run('DELETE FROM bildirimler WHERE user_id=? AND etiket=? AND okundu=0', u, b.etiket);
+        await run('INSERT INTO bildirimler (user_id, at, baslik, metin, url, etiket) VALUES (?,?,?,?,?,?)', u, now(), b.baslik, b.metin || null, b.url || null, b.etiket || null);
+        if (!b.push) continue;
+        if (b.etiket) { const k = 'pushson_' + u + '_' + b.etiket, son = (await one('SELECT v FROM ayarlar WHERE k=?', k))?.v; if (son && Date.now() - Date.parse(son) < 30 * 60e3) continue; await run('INSERT INTO ayarlar (k, v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, now()); }
+        const subs = await all('SELECT * FROM abonelikler WHERE user_id=?', u);
+        const okunmamis = (await one('SELECT COUNT(*) AS n FROM bildirimler WHERE user_id=? AND okundu=0', u)).n;
+        const is = Promise.all(subs.map((x) => pushGonder(db, x, { title: b.baslik, body: b.metin || '', url: b.url || '/', tag: b.etiket || undefined, badge: okunmamis }).catch(() => 0)));
+        if (ctx?.waitUntil) ctx.waitUntil(is); else await is;
+      }
+    };
+    const filmAd = async (f) => (await one('SELECT ad FROM filmler WHERE id=?', f))?.ad || '';
+    const muhasebeler = async (f) => (await all("SELECT user_id, rol FROM uyeler WHERE film_id=?", f)).filter((x) => String(x.rol).split(',').includes('muhasebe')).map((x) => x.user_id);
+    const bekleyenBildir = async (f) => {
+      const n = (await one("SELECT COUNT(*) AS n FROM kayitlar WHERE film_id=? AND tur='gider' AND onay IS NULL", f)).n, fa = await filmAd(f);
+      const mu = await muhasebeler(f);
+      if (!n) { for (const u of mu) await run("DELETE FROM bildirimler WHERE user_id=? AND etiket=? AND okundu=0", u, 'bekleyen_' + f); return; }
+      await bildir(mu, { baslik: `${n} gider onay bekliyor`, metin: fa, url: `/plato-maliyet#${f}/onay`, etiket: 'bekleyen_' + f, push: true });
+    };
     const marka = async () => { try { return JSON.parse((await one("SELECT v FROM ayarlar WHERE k='marka'"))?.v || 'null'); } catch { return null; } };
 
     switch (a) {
@@ -196,7 +262,7 @@ export async function handle(request, env) {
         const rows = r === 'yapim'
           ? await all('SELECT k.*, (SELECT COUNT(*) FROM dosyalar d WHERE d.kayit_id=k.id) AS dosya FROM kayitlar k WHERE film_id=? ORDER BY created_at DESC', f)
           : String(r).split(',').includes('muhasebe')
-            ? await all("SELECT k.*, (SELECT COUNT(*) FROM dosyalar d WHERE d.kayit_id=k.id) AS dosya FROM kayitlar k WHERE film_id=? AND (sahip=? OR tur IN ('gider','avans')) ORDER BY created_at DESC", f, m.id)
+            ? await all("SELECT k.*, (SELECT COUNT(*) FROM dosyalar d WHERE d.kayit_id=k.id) AS dosya FROM kayitlar k WHERE film_id=? AND (sahip=? OR tur IN ('gider','avans','cari','odeme','butce')) ORDER BY created_at DESC", f, m.id)
             : await all('SELECT k.*, (SELECT COUNT(*) FROM dosyalar d WHERE d.kayit_id=k.id) AS dosya FROM kayitlar k WHERE film_id=? AND sahip=? ORDER BY created_at DESC', f, m.id);
         return json(rows.map(rec));
       }
@@ -209,6 +275,7 @@ export async function handle(request, env) {
         if (inp.cid && await one("SELECT 1 AS x FROM islemler WHERE eylem='ekle' AND user_id=? AND ozet=?", m.id, 'cid:' + String(inp.cid))) return json({ ok: true, tekrar: true });
         await run('INSERT INTO kayitlar (id, film_id, tur, sahip, sahip_ad, rol, veri, created_at) VALUES (?,?,?,?,?,?,?,?)', yeniId, f, t, m.id, m.ad, r, yv, inp.created_at && inp.cid ? String(inp.created_at).slice(0, 25) : now());
         await iz(m, 'ekle', { tur: t, kayit_id: yeniId, film_id: f, ozet: inp.cid ? 'cid:' + String(inp.cid) : null, sonra: yv });
+        if (t === 'gider') await bekleyenBildir(f);
         return json({ ok: true, id: yeniId });
       }
 
@@ -222,6 +289,7 @@ export async function handle(request, env) {
           const yon = (await filmRol(m, x.film_id)) === 'yapim', yv = JSON.stringify(inp.veri || {});
           await run(`UPDATE kayitlar SET veri=?, updated_at=?${yon ? '' : ', onay=NULL, onaylayan=NULL, onay_at=NULL, onay_not=NULL'} WHERE id=?`, yv, now(), x.id);
           await iz(m, 'duzenle', { tur: x.tur, kayit_id: x.id, film_id: x.film_id, once: x.veri, sonra: yv, ozet: !yon && x.onay ? 'onay sıfırlandı (' + x.onay + ')' : null });
+          if (x.tur === 'gider' && !yon && x.onay) await bekleyenBildir(x.film_id);
         }
         return json({ ok: true });
       }
@@ -253,7 +321,7 @@ export async function handle(request, env) {
         const m = await needAdmin(), id = String(inp.id || '');
         if (id === m.id) throw new Hata('Kendini silemezsin.');
         await iz(m, 'kullanici_sil', { kayit_id: id, ozet: (await one('SELECT ad, u FROM kullanicilar WHERE id=?', id))?.ad || id });
-        await db.batch([db.prepare('DELETE FROM oturumlar WHERE user_id=?').bind(id), db.prepare('DELETE FROM uyeler WHERE user_id=?').bind(id), db.prepare('DELETE FROM kullanicilar WHERE id=?').bind(id)]);
+        await db.batch([db.prepare('DELETE FROM oturumlar WHERE user_id=?').bind(id), db.prepare('DELETE FROM uyeler WHERE user_id=?').bind(id), db.prepare('DELETE FROM abonelikler WHERE user_id=?').bind(id), db.prepare('DELETE FROM bildirimler WHERE user_id=?').bind(id), db.prepare('DELETE FROM kullanicilar WHERE id=?').bind(id)]);
         return json({ ok: true });
       }
 
@@ -280,6 +348,14 @@ export async function handle(request, env) {
         const d = ['onaylandi', 'reddedildi'].includes(inp.durum) ? inp.durum : null;
         await run('UPDATE kayitlar SET onay=?, onaylayan=?, onay_at=?, onay_not=? WHERE id=?', d, d ? m.ad : null, d ? now() : null, d ? String(inp.not || '').slice(0, 200) : null, x.id);
         await iz(m, d || 'onay_geri', { tur: x.tur, kayit_id: x.id, film_id: x.film_id, ozet: inp.not ? String(inp.not).slice(0, 200) : null });
+        if (d && x.sahip !== 'excel') {
+          const v = JSON.parse(x.veri || '{}'), tl = (+v.adet || 0) * (+v.birim || 0) * (1 + (+v.kdv || 0)) * (v.pb && v.pb !== 'TRY' ? (+v.kur || 1) : 1);
+          const ne = `${v.aciklama || v.tip || 'Gider'} · ${Math.round(tl).toLocaleString('tr-TR')} ₺`;
+          await bildir([x.sahip], d === 'reddedildi'
+            ? { baslik: 'Giderin reddedildi', metin: ne + (inp.not ? ' · Sebep: ' + String(inp.not).slice(0, 120) : ''), url: `/giderler#${x.film_id}/gider`, push: true }
+            : { baslik: 'Giderin onaylandı ✓', metin: ne, url: `/giderler#${x.film_id}/gider` });
+        }
+        await bekleyenBildir(x.film_id);
         return json({ ok: true });
       }
 
@@ -294,6 +370,10 @@ export async function handle(request, env) {
           n += r.meta?.changes || 0;
         }
         await iz(m, 'onaylandi', { tur: 'gider', film_id: f, ozet: `toplu onay: ${n} kayıt` });
+        const sah = {};
+        for (let i = 0; i < ids.length; i += 90) { const part = ids.slice(i, i + 90); for (const x of await all(`SELECT sahip FROM kayitlar WHERE film_id=? AND onay_at=? AND id IN (${part.map(() => '?').join(',')})`, f, at, ...part)) if (x.sahip !== 'excel') sah[x.sahip] = (sah[x.sahip] || 0) + 1; }
+        for (const [u, k] of Object.entries(sah)) await bildir([u], { baslik: `${k} giderin onaylandı ✓`, metin: await filmAd(f), url: `/giderler#${f}/gider` });
+        await bekleyenBildir(f);
         return json({ ok: true, n });
       }
 
@@ -342,6 +422,33 @@ export async function handle(request, env) {
           d = new Date(d.getTime() - 864e5);
         }
         throw new Hata('Kur alınamadı, elle yaz.', 502);
+      }
+
+      case 'bildirimler': {
+        const m = await need();
+        const L = await all('SELECT id, at, baslik, metin, url, okundu FROM bildirimler WHERE user_id=? ORDER BY id DESC LIMIT 50', m.id);
+        const n = (await one('SELECT COUNT(*) AS n FROM bildirimler WHERE user_id=? AND okundu=0', m.id)).n;
+        const abone = !!(await one('SELECT 1 AS x FROM abonelikler WHERE user_id=? LIMIT 1', m.id));
+        return json({ liste: L, okunmamis: n, abone });
+      }
+      case 'bildirim_okundu': {
+        const m = await need();
+        if (inp.id) await run('UPDATE bildirimler SET okundu=1 WHERE user_id=? AND id=?', m.id, +inp.id); else await run('UPDATE bildirimler SET okundu=1 WHERE user_id=?', m.id);
+        await run("DELETE FROM bildirimler WHERE user_id=? AND id NOT IN (SELECT id FROM bildirimler WHERE user_id=? ORDER BY id DESC LIMIT 200)", m.id, m.id);
+        return json({ ok: true });
+      }
+      case 'push_anahtar': await need(); return json({ anahtar: (await vapid(db)).pub });
+      case 'push_abone': {
+        const m = await need(), sb = inp.abonelik || {}, ep = String(sb.endpoint || '');
+        if (!/^https:\/\//.test(ep) || !sb.keys?.p256dh || !sb.keys?.auth) throw new Hata('Geçersiz abonelik.');
+        await run('INSERT INTO abonelikler (endpoint, user_id, p256dh, auth, at) VALUES (?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, p256dh=excluded.p256dh, auth=excluded.auth', ep, m.id, String(sb.keys.p256dh), String(sb.keys.auth), now());
+        return json({ ok: true });
+      }
+      case 'push_iptal': { const m = await need(); await run('DELETE FROM abonelikler WHERE user_id=? AND endpoint=?', m.id, String(inp.endpoint || '')); return json({ ok: true }); }
+      case 'push_test': {
+        const m = await need(), subs = await all('SELECT * FROM abonelikler WHERE user_id=?', m.id);
+        const st = await Promise.all(subs.map((x) => pushGonder(db, x, { title: 'Bildirimler açık ✓', body: 'Onay ve ret haberleri buraya gelecek.', url: '/' }).catch((e) => 'hata: ' + e.message)));
+        return json({ ok: true, durum: st });
       }
 
       case 'gecmis': {
