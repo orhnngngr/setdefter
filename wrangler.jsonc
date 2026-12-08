@@ -5,5 +5,7 @@
   "compatibility_date": "2025-07-01",
   "assets": { "directory": "./public", "binding": "ASSETS" },
   // database_id yok: ilk "wrangler deploy"da Cloudflare veritabanını kendisi oluşturur
-  "d1_databases": [{ "binding": "DB", "database_name": "setdefter" }]
+  "d1_databases": [{ "binding": "DB", "database_name": "setdefter" }],
+  // Fiş fotoğrafından otomatik doldurma (Cloudflare Workers AI, ücretsiz günlük kota)
+  "ai": { "binding": "AI" }
 }

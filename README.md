@@ -54,3 +54,14 @@ GitHub Pages PHP çalıştırmaz; oradaki adres sadece önizleme (veriler o tara
 - **Avans:** avans verilir, giderler avansa bağlanır, kalan otomatik hesaplanır.
 - **Excel indir:** her listede Excel butonu.
 - **Yedek ve listeler:** admin panelinden tam yedek indirme, seçenek listelerini temizleme.
+
+## Yeni özellikler (Aralık 2026, 2. paket)
+- **İnternetsiz çalışma:** uygulama bir kez açıldıktan sonra internetsiz de açılır; son görülen veriler gösterilir, yeni kayıtlar (fotoğrafıyla) telefonda bekler ve internet gelince kendiliğinden gönderilir. Aynı kayıt iki kez gitmez.
+- **Fişten doldur:** fişin fotoğrafını çekip "🪄 Fişten doldur"a basınca tarih, cari, açıklama, KDV ve tutar dolar (Cloudflare Workers AI, `ai` bağlantısı; günlük 300 okuma sınırı).
+- **Toplu onay:** muhasebe "Gider onayı"nda kutuları işaretleyip tek tuşla onaylar.
+- **Reddedilen kayıt:** gideri giren kişi ret sebebini görür; düzeltip kaydedince tekrar onaya düşer.
+- **Döviz:** giderde EUR / USD / GBP seçilebilir; kur tarihe göre TCMB'den gelir, her yerde TL karşılığı kullanılır.
+- **Set kasası:** kasaya giriş, kasadan ödenen giderler ve avanslar, bakiye ve gün sonu sayım farkı.
+- **Bölüm kapanış raporu:** Özet / Yönetmen ekranında "📄 Bölüm raporu" › yazdır › PDF.
+- **Şirket ve marka:** admin panelinden şirket adı, logo ve renk. Her müşteriye ayrı kurulum: aynı repoyu Cloudflare'de farklı adla içe aktar, veritabanı ayrı açılır.
+- **İşlem geçmişi:** kim neyi ne zaman ekledi / değiştirdi / sildi / onayladı; eski ve yeni değerleriyle.
