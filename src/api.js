@@ -84,7 +84,7 @@ export async function handle(request, env) {
   const run = (sql, ...p) => db.prepare(sql).bind(...p).run();
 
   try {
-    if (!hazir) { await db.batch(SCHEMA.map((s) => db.prepare(s))); await gocler(db); await tohumla(db); hazir = true; }
+    if (!hazir) { await db.batch(SCHEMA.map((s) => db.prepare(s))); await gocler(db); await tohumla(db); await gocler(db); hazir = true; }
     const url = new URL(request.url);
     const a = url.searchParams.get('a') || '';
     let inp = {};
