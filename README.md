@@ -43,3 +43,14 @@ Dosyalar: `public/` ekranlar, `src/api.js` sunucu (giriş, yetki, kayıtlar), `w
 PHP kuruluysa bu klasörde: `php -S localhost:8000` → tarayıcıda `http://localhost:8000`.
 
 GitHub Pages PHP çalıştırmaz; oradaki adres sadece önizleme (veriler o tarayıcıda kalır).
+
+## Yeni özellikler (Aralık 2026)
+- **Fiş fotoğrafı:** gider ve ödeme kayıtlarına fotoğraf eklenir (otomatik küçültülür, kayıt başına 5 adet).
+- **Bütçe ↔ gider bağlantısı:** bütçe kalemi bir masraf kalemine bağlanır; %90'da sarı, %100'de kırmızı uyarı.
+- **Onay akışı:** yapım kayıtları onaylar veya gerekçeyle reddeder; düzenlenen kayıt yeniden onaya düşer.
+- **Telefona yükle (PWA):** her platform ana ekrana uygulama gibi eklenir.
+- **Yönetmen platformu (/yonetmen):** salt okunur özet; bölüm maliyeti, haftalık mesai, bütçe durumu.
+- **Günlük puantaj:** İK'da günlük giriş; günlük ve FM ücretine göre maliyet hesaplanır.
+- **Avans:** avans verilir, giderler avansa bağlanır, kalan otomatik hesaplanır.
+- **Excel indir:** her listede Excel butonu.
+- **Yedek ve listeler:** admin panelinden tam yedek indirme, seçenek listelerini temizleme.

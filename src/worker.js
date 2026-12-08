@@ -1,6 +1,6 @@
 import { handle } from './api.js';
 // Ayrı giriş adresleri: her biri aynı uygulamayı açar, uygulama adrese göre platformu seçer.
-const GIRIS = new Set(['/giderler', '/ik-personel', '/plato-maliyet', '/admin']);
+const GIRIS = new Set(['/giderler', '/ik-personel', '/plato-maliyet', '/yonetmen', '/admin']);
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);

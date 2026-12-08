@@ -2,8 +2,8 @@
 // Kullanıcı adı + şifre burada doğrulanır, yetkiler burada kontrol edilir.
 // Veritabanı wrangler.jsonc'deki DB bağlantısıdır; ilk yayında Cloudflare kendiliğinden oluşturur.
 
-const YAZAR = { yapim: ['gider','personel','puantaj','cari','odeme','butce'], reji: ['gider'], plato: ['personel','puantaj'], muhasebe: ['cari','odeme','butce'] };
-const FROL = ['yapim','reji','plato','muhasebe'];
+const YAZAR = { yapim: ['gider','avans','personel','puantaj','gunluk','cari','odeme','butce'], reji: ['gider','avans'], plato: ['personel','puantaj','gunluk'], muhasebe: ['cari','odeme','butce'], yonetmen: [] };
+const FROL = ['yapim','reji','plato','muhasebe','yonetmen'];
 const ITER = 100000; // Cloudflare Workers PBKDF2 üst sınırı
 
 const SCHEMA = [
@@ -15,7 +15,14 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS kayit_film ON kayitlar(film_id)",
   "CREATE TABLE IF NOT EXISTS secenekler (tur TEXT NOT NULL, deger TEXT NOT NULL, PRIMARY KEY (tur, deger))",
   "CREATE TABLE IF NOT EXISTS ayarlar (k TEXT PRIMARY KEY, v TEXT)",
+  "CREATE TABLE IF NOT EXISTS dosyalar (id TEXT PRIMARY KEY, kayit_id TEXT NOT NULL, film_id TEXT, sahip TEXT, mime TEXT, boyut INTEGER, data TEXT, created_at TEXT)",
+  "CREATE INDEX IF NOT EXISTS dosya_kayit ON dosyalar(kayit_id)",
 ];
+const GOC = ['ALTER TABLE kayitlar ADD COLUMN onay TEXT', 'ALTER TABLE kayitlar ADD COLUMN onaylayan TEXT', 'ALTER TABLE kayitlar ADD COLUMN onay_at TEXT', 'ALTER TABLE kayitlar ADD COLUMN onay_not TEXT'];
+async function gocler(db) {
+  for (const g of GOC) { try { await db.prepare(g).run(); } catch (e) { /* sütun zaten var */ } }
+  await db.prepare("UPDATE kayitlar SET onay='onaylandi', onaylayan='Excel arşivi' WHERE sahip='excel' AND onay IS NULL").run();
+}
 let hazir = false;
 import TOHUM from './tohum.js';
 // Excel verileri sisteme bir kez, kendiliğinden yüklenir (dosya yükleme yok).
@@ -77,11 +84,12 @@ export async function handle(request, env) {
   const run = (sql, ...p) => db.prepare(sql).bind(...p).run();
 
   try {
-    if (!hazir) { await db.batch(SCHEMA.map((s) => db.prepare(s))); await tohumla(db); hazir = true; }
+    if (!hazir) { await db.batch(SCHEMA.map((s) => db.prepare(s))); await gocler(db); await tohumla(db); hazir = true; }
     const url = new URL(request.url);
     const a = url.searchParams.get('a') || '';
     let inp = {};
     if (request.method === 'POST') { try { inp = await request.json(); } catch { inp = {}; } }
+    if (request.method === 'GET') for (const [k, v] of url.searchParams) if (k !== 'a') inp[k] = v;
     const secure = url.protocol === 'https:';
     const cookie = (v, age) => `sd=${v}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${secure ? '; Secure' : ''}`;
     const tok = (request.headers.get('Cookie') || '').match(/(?:^|;\s*)sd=([a-f0-9]{64})/)?.[1];
@@ -172,16 +180,17 @@ export async function handle(request, env) {
         const m = await need(), f = String(inp.film || ''), r = await filmRol(m, f);
         if (!r) return json([]);
         const rows = r === 'yapim'
-          ? await all('SELECT * FROM kayitlar WHERE film_id=? ORDER BY created_at DESC', f)
-          : await all('SELECT * FROM kayitlar WHERE film_id=? AND sahip=? ORDER BY created_at DESC', f, m.id);
+          ? await all('SELECT k.*, (SELECT COUNT(*) FROM dosyalar d WHERE d.kayit_id=k.id) AS dosya FROM kayitlar k WHERE film_id=? ORDER BY created_at DESC', f)
+          : await all('SELECT k.*, (SELECT COUNT(*) FROM dosyalar d WHERE d.kayit_id=k.id) AS dosya FROM kayitlar k WHERE film_id=? AND sahip=? ORDER BY created_at DESC', f, m.id);
         return json(rows.map(rec));
       }
 
       case 'kayit_ekle': {
         const m = await need(), f = String(inp.film || ''), t = String(inp.tur || ''), r = await filmRol(m, f);
         if (!r || !String(r).split(',').some((x) => (YAZAR[x] || []).includes(t))) throw new Hata('Bu platforma yazma yetkin yok.', 403);
-        await run('INSERT INTO kayitlar (id, film_id, tur, sahip, sahip_ad, rol, veri, created_at) VALUES (?,?,?,?,?,?,?,?)', uid(), f, t, m.id, m.ad, r, JSON.stringify(inp.veri || {}), now());
-        return json({ ok: true });
+        const yeniId = uid();
+        await run('INSERT INTO kayitlar (id, film_id, tur, sahip, sahip_ad, rol, veri, created_at) VALUES (?,?,?,?,?,?,?,?)', yeniId, f, t, m.id, m.ad, r, JSON.stringify(inp.veri || {}), now());
+        return json({ ok: true, id: yeniId });
       }
 
       case 'kayit_guncelle':
@@ -189,8 +198,11 @@ export async function handle(request, env) {
         const m = await need(), x = await one('SELECT * FROM kayitlar WHERE id=?', inp.id || '');
         if (!x) throw new Hata('Kayıt bulunamadı.', 404);
         if (x.sahip !== m.id && (await filmRol(m, x.film_id)) !== 'yapim') throw new Hata('Bu kayıt senin değil.', 403);
-        if (a === 'kayit_sil') await run('DELETE FROM kayitlar WHERE id=?', x.id);
-        else await run('UPDATE kayitlar SET veri=?, updated_at=? WHERE id=?', JSON.stringify(inp.veri || {}), now(), x.id);
+        if (a === 'kayit_sil') { await run('DELETE FROM dosyalar WHERE kayit_id=?', x.id); await run('DELETE FROM kayitlar WHERE id=?', x.id); }
+        else {
+          const yon = (await filmRol(m, x.film_id)) === 'yapim';
+          await run(`UPDATE kayitlar SET veri=?, updated_at=?${yon ? '' : ', onay=NULL, onaylayan=NULL, onay_at=NULL, onay_not=NULL'} WHERE id=?`, JSON.stringify(inp.veri || {}), now(), x.id);
+        }
         return json({ ok: true });
       }
 
@@ -235,6 +247,88 @@ export async function handle(request, env) {
         const t = String(inp.tur || ''), d = String(inp.deger || '').trim();
         if (['kat','bolum','cariad','grup'].includes(t) && d && d.length <= 80) await run('INSERT OR IGNORE INTO secenekler VALUES (?,?)', t, d);
         return json({ ok: true });
+      }
+
+      case 'onayla': {
+        const m = await need(), x = await one('SELECT * FROM kayitlar WHERE id=?', inp.id || '');
+        if (!x) throw new Hata('Kayıt bulunamadı.', 404);
+        if ((await filmRol(m, x.film_id)) !== 'yapim') throw new Hata('Onay yetkisi sadece adminde.', 403);
+        const d = ['onaylandi', 'reddedildi'].includes(inp.durum) ? inp.durum : null;
+        await run('UPDATE kayitlar SET onay=?, onaylayan=?, onay_at=?, onay_not=? WHERE id=?', d, d ? m.ad : null, d ? now() : null, d ? String(inp.not || '').slice(0, 200) : null, x.id);
+        return json({ ok: true });
+      }
+
+      case 'dosya_ekle': {
+        const m = await need(), x = await one('SELECT * FROM kayitlar WHERE id=?', inp.kayit_id || '');
+        if (!x) throw new Hata('Kayıt bulunamadı.', 404);
+        if (x.sahip !== m.id && (await filmRol(m, x.film_id)) !== 'yapim') throw new Hata('Bu kayıt senin değil.', 403);
+        const data = String(inp.data || ''), mime = String(inp.mime || '');
+        if (!/^image\/(jpeg|png|webp)$/.test(mime) || !/^[A-Za-z0-9+/=]+$/.test(data)) throw new Hata('Sadece fotoğraf yüklenebilir.');
+        if (data.length > 1500000) throw new Hata('Fotoğraf çok büyük.');
+        if ((await one('SELECT COUNT(*) AS n FROM dosyalar WHERE kayit_id=?', x.id)).n >= 5) throw new Hata('Bir kayda en fazla 5 fotoğraf.');
+        const id = uid();
+        await run('INSERT INTO dosyalar (id, kayit_id, film_id, sahip, mime, boyut, data, created_at) VALUES (?,?,?,?,?,?,?,?)', id, x.id, x.film_id, m.id, mime, Math.round(data.length * 0.75), data, now());
+        return json({ ok: true, id });
+      }
+
+      case 'dosyalar': {
+        const m = await need(), x = await one('SELECT * FROM kayitlar WHERE id=?', inp.kayit_id || '');
+        if (!x || (x.sahip !== m.id && (await filmRol(m, x.film_id)) !== 'yapim')) return json([]);
+        return json(await all('SELECT id, mime, boyut, created_at FROM dosyalar WHERE kayit_id=? ORDER BY created_at', x.id));
+      }
+
+      case 'dosya': {
+        const m = await need(), d = await one('SELECT d.*, k.sahip AS ksahip, k.film_id AS kfilm FROM dosyalar d JOIN kayitlar k ON k.id=d.kayit_id WHERE d.id=?', inp.id || '');
+        if (!d || (d.ksahip !== m.id && (await filmRol(m, d.kfilm)) !== 'yapim')) throw new Hata('Bulunamadı.', 404);
+        const bin = Uint8Array.from(atob(d.data), (c) => c.charCodeAt(0));
+        return new Response(bin, { headers: { 'Content-Type': d.mime, 'Cache-Control': 'private, max-age=86400' } });
+      }
+
+      case 'dosya_sil': {
+        const m = await need(), d = await one('SELECT d.id, k.sahip AS ksahip, k.film_id AS kfilm FROM dosyalar d JOIN kayitlar k ON k.id=d.kayit_id WHERE d.id=?', inp.id || '');
+        if (!d || (d.ksahip !== m.id && (await filmRol(m, d.kfilm)) !== 'yapim')) throw new Hata('Yetki yok.', 403);
+        await run('DELETE FROM dosyalar WHERE id=?', d.id); return json({ ok: true });
+      }
+
+      case 'film_ozet': {
+        const m = await need(), f = String(inp.film || ''), r = await filmRol(m, f);
+        if (!r || !String(r).split(',').some((x) => ['yapim', 'yonetmen', 'muhasebe'].includes(x))) throw new Hata('Yetki yok.', 403);
+        const G = "SUM(COALESCE(json_extract(veri,'$.adet'),0)*COALESCE(json_extract(veri,'$.birim'),0)*(1+COALESCE(json_extract(veri,'$.kdv'),0)))";
+        const kalem = await all(`SELECT json_extract(veri,'$.tip') AS ad, ${G} AS toplam, COUNT(*) AS n FROM kayitlar WHERE film_id=? AND tur='gider' AND COALESCE(onay,'')<>'reddedildi' GROUP BY 1`, f);
+        const bolum = await all(`SELECT COALESCE(NULLIF(json_extract(veri,'$.bolum'),''),'Bölümsüz') AS ad, ${G} AS toplam FROM kayitlar WHERE film_id=? AND tur='gider' AND COALESCE(onay,'')<>'reddedildi' GROUP BY 1`, f);
+        const hafta = await all("SELECT json_extract(veri,'$.hafta') AS hafta, SUM(COALESCE(json_extract(veri,'$.normal'),0)) AS normal, SUM(COALESCE(json_extract(veri,'$.fm'),0)) AS fm FROM kayitlar WHERE film_id=? AND tur='puantaj' GROUP BY 1", f);
+        const gunluk = (await one("SELECT SUM(COALESCE(json_extract(veri,'$.toplam'),0)) AS t FROM kayitlar WHERE film_id=? AND tur='gunluk'", f)).t || 0;
+        const butce = (await all("SELECT id, veri FROM kayitlar WHERE film_id=? AND tur='butce'", f)).map(rec);
+        const aktif = (await one("SELECT COUNT(*) AS n FROM kayitlar WHERE film_id=? AND tur='personel' AND json_extract(veri,'$.durum')='AKTİF'", f)).n;
+        const bekleyen = (await one("SELECT COUNT(*) AS n FROM kayitlar WHERE film_id=? AND tur='gider' AND onay IS NULL", f)).n;
+        return json({ kalem, bolum, hafta, gunluk, butce, aktif, bekleyen });
+      }
+
+      case 'personel_liste': {
+        const m = await need(), f = String(inp.film || ''), r = await filmRol(m, f);
+        if (!r || !String(r).split(',').some((x) => ['yapim', 'plato'].includes(x))) throw new Hata('Yetki yok.', 403);
+        const rows = await all("SELECT id, veri FROM kayitlar WHERE film_id=? AND tur='personel'", f);
+        return json(rows.map((x) => { const v = JSON.parse(x.veri || '{}'); return { id: x.id, ad: v.ad, bolum: v.bolum, durum: v.durum, gunluk_ucret: v.gunluk_ucret, fm_ucret: v.fm_ucret }; }));
+      }
+
+      case 'secenek_sil': {
+        await needAdmin(); await run('DELETE FROM secenekler WHERE tur=? AND deger=?', String(inp.tur || ''), String(inp.deger || '')); return json({ ok: true });
+      }
+
+      case 'yedek': {
+        await needAdmin();
+        const out = { surum: 1, at: now() };
+        for (const t of ['kullanicilar', 'filmler', 'uyeler', 'kayitlar', 'secenekler']) {
+          out[t] = await all(`SELECT * FROM ${t}`);
+          if (t === 'kullanicilar') out[t] = out[t].map(({ sifre, ...u }) => u);
+        }
+        out.dosyalar = await all('SELECT id, kayit_id, film_id, mime, boyut, created_at FROM dosyalar');
+        await run("INSERT INTO ayarlar (k, v) VALUES ('son_yedek', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", now());
+        return json(out);
+      }
+
+      case 'ayar': {
+        await needAdmin(); return json({ son_yedek: (await one("SELECT v FROM ayarlar WHERE k='son_yedek'"))?.v || null });
       }
 
       case 'ice_aktar': {
