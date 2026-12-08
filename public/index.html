@@ -48,7 +48,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .redb{display:flex;flex-direction:column;gap:2px;background:#e5322d14;border:1px solid #e5322d55;border-radius:10px;padding:9px 12px;color:var(--rec)}.redb span{color:var(--ink)}.redb small{color:var(--mute)}.redb.bek{background:light-dark(#fff1d6,#3a2c12);border-color:var(--warn);color:var(--warn)}
 .redbant{display:flex;flex-direction:column;gap:2px;text-align:left;width:100%;margin-top:12px;border-color:var(--rec)!important;cursor:pointer;color:var(--ink)}.redbant b{color:var(--rec)}.redbant span{font-size:13px;color:var(--mute)}
 .list .rsb{order:5;color:var(--rec)!important;white-space:normal!important}.list .yab{color:var(--ink);font-weight:600}
-.fisok{margin-top:8px;background:var(--ink);color:var(--bg)}.fisok:disabled{opacity:.45}.fisn{display:block;margin-top:4px}.kurn,.ksn{display:block;margin-top:2px;font-size:12px}.fty{display:block;font-size:12px;opacity:.8}
+.fisok{margin-top:8px;background:var(--ink);color:var(--bg)}.fisok:disabled{opacity:.45}.fisn{display:block;margin-top:4px}.kurn,.ksn{display:block;margin-top:2px;font-size:12px}.fty{display:block;font-size:12px;opacity:.8;margin-top:2px}.fty:empty{display:none}
 .orow{position:relative}.osec{position:absolute;top:6px;right:6px;width:28px;height:28px;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;cursor:pointer}.osec input{width:18px;height:18px;margin:0}.orow.secili .it{outline:2px solid var(--ok);outline-offset:-2px}
 .topb{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0}.topb .sp{flex:1}
 .gec{margin-top:10px}.isl{padding:9px 0;border-bottom:1px solid var(--line)}.isl:last-child{border-bottom:0}.ish{display:flex;gap:6px;flex-wrap:wrap;align-items:baseline;font-size:14px}.ish time{margin-left:auto;color:var(--mute);font-size:12px;white-space:nowrap}.ist{color:var(--mute)}.isll{padding:6px 16px}
@@ -682,7 +682,7 @@ function fotoAlani(fm,rec,mine){const el=fm.querySelector('.foto');if(!el)return
 /* ---- döviz ---- */
 function dovizAlani(fm,mine){const pb=fm.querySelector('[name=pb]'),kur=fm.querySelector('[name=kur]'),tr=fm.querySelector('[name=tarih]'),bi=fm.querySelector('[name=birim]');if(!pb||!kur)return;
  const kl=kur.closest('label'),bl=bi?.closest('label');kl.insertAdjacentHTML('beforeend','<small class="kurn note"></small>');const kn=kl.querySelector('.kurn');
- const tot=fm.querySelector('.tot');tot&&tot.insertAdjacentHTML('beforeend','<small class="fty"></small>');
+ const tot=fm.querySelector('.tot');tot&&tot.querySelector('small')?.insertAdjacentHTML('beforeend','<span class="fty"></span>');
  const yaz=()=>{const t=pb.value||'TRY';kl.hidden=t==='TRY';if(bl&&bl.firstChild)bl.firstChild.textContent=`Birim tutar (${PBS[t]})`;
   const y=fm.querySelector('.fty');if(y){const v={adet:+fm.querySelector('[name=adet]')?.value||0,birim:+bi?.value||0,kdv:+fm.querySelector('[name=kdv]')?.value||0,pb:t,kur:+kur.value||0};y.textContent=t==='TRY'?'':`${yabTL(v)} × ${kur.value||'?'} ₺`}};
  const getir=async(zorla)=>{const t=pb.value;if(t==='TRY'||!mine||!DB.kur)return;if(kur.value&&!zorla)return;kn.textContent='Kur alınıyor…';
