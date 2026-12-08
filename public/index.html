@@ -27,6 +27,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .scroll{overflow-x:auto}[hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+.orow{display:flex;gap:8px;align-items:stretch}.orow .it{flex:1;min-width:0}.orow .oh{background:var(--ok);color:#fff;min-width:52px;font-size:18px;border-radius:12px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -150,7 +151,7 @@ const rolAd=r=>String(r||'').split(',').map(x=>FROL[x]||x).join(' + ');
 const PL={
  gider:{k:'gider',yol:'/giderler',ad:'Giderler',rol:'reji',ikon:'₺',desc:'Fiş, fatura, avans. Bölüm ve masraf kalemine göre.',tabs:[['gider','Giderler'],['avans','Avanslar']]},
  ik:{k:'ik',yol:'/ik-personel',ad:'İK Personel',rol:'plato',ikon:'👥',desc:'Plato personeli, giriş-çıkış, sözleşme, haftalık mesai ve FM.',tabs:[['ekip','Personel & puantaj']]},
- maliyet:{k:'maliyet',yol:'/plato-maliyet',ad:'Plato Maliyet',rol:'muhasebe',ikon:'▦',desc:'Bütçe kalemleri, öngörülen-gerçekleşen, cariler ve ödemeler.',tabs:[['butce','Bütçe'],['cari','Cariler & Ödemeler']]},
+ maliyet:{k:'maliyet',yol:'/plato-maliyet',ad:'Plato Maliyet',rol:'muhasebe',ikon:'▦',desc:'Gider onayı, bütçe kalemleri, öngörülen-gerçekleşen, cariler ve ödemeler.',tabs:[['onay','Gider onayı'],['butce','Bütçe'],['cari','Cariler & Ödemeler']]},
  yonetmen:{k:'yonetmen',yol:'/yonetmen',ad:'Yönetmen',rol:'yonetmen',ikon:'🎬',desc:'Sadece görüntüleme: bölüm başına maliyet, bütçe durumu, mesai.',tabs:[['yozet','Özet']]}};
 const hasR=(f,r)=>f.rol==='yapim'||String(f.rol||'').split(',').includes(r);
 const yazar=(r,t)=>String(r||'').split(',').some(x=>(YAZAR[x]||[]).includes(t));
@@ -565,7 +566,8 @@ function fotoAlani(fm,rec,mine){const el=fm.querySelector('.foto');if(!el)return
  return{async yukle(id){for(const d of bek){await DB.addFile(id,'image/jpeg',d.split(',')[1])}}}}
 
 /* ---- onay ---- */
-function onayTuslari(fm,rec){if(!rec||rec.tur!=='gider'||!isY()||!DB.onayla||VIEW)return;const fa=fm.querySelector('.fa');
+const muh=()=>MOD==='maliyet'&&!!S.film&&String(S.film.rol||'').split(',').includes('muhasebe');
+function onayTuslari(fm,rec){if(!rec||rec.tur!=='gider'||!muh()||!DB.onayla||VIEW){if(rec&&rec.tur==='gider'&&rec.onay){const fa=fm.querySelector('.fa');fa&&fa.insertAdjacentHTML('beforebegin',`<div class="onay"><span class="note">${rec.onay==='onaylandi'?'✓ '+esc(rec.onaylayan||'')+' onayladı':'✕ '+esc(rec.onaylayan||'')+' reddetti'+(rec.onay_not?': '+esc(rec.onay_not):'')}</span></div>`)}return}const fa=fm.querySelector('.fa');
  const st=rec.onay==='onaylandi'?`✓ ${esc(rec.onaylayan||'')} onayladı`:rec.onay==='reddedildi'?`✕ ${esc(rec.onaylayan||'')} reddetti${rec.onay_not?': '+esc(rec.onay_not):''}`:'Onay bekliyor';
  fa.insertAdjacentHTML('beforebegin',`<div class="onay"><span class="note">${st}</span><div><button type="button" class="btn ghost sm" data-o="reddedildi">Reddet</button> <button type="button" class="btn sm" style="background:var(--ok);color:#fff" data-o="onaylandi">Onayla</button></div></div>`);
  fm.querySelectorAll('[data-o]').forEach(b=>b.onclick=async()=>{let not='';if(b.dataset.o==='reddedildi'){if(!b.dataset.c){b.dataset.c=1;b.insertAdjacentHTML('beforebegin','<input class="rnot" placeholder="Ret sebebi (isteğe bağlı)" style="min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 8px;margin-right:6px">');b.textContent='Reddi onayla';return}not=fm.querySelector('.rnot')?.value||''}
@@ -633,6 +635,23 @@ V.gider=()=>{fab('gider','Gider gir');const f=S.f.g||(S.f.g={q:'',b:'',mode:'lis
   h+=`<button class="it${r.onay==='reddedildi'?' red':''}" data-rec="${esc(r.id)}"><span class="t">${esc(v.aciklama||v.tip)}</span><span class="a">${TL(gTot(v))}</span><span class="m">${esc(v.cari||'—')} · ${esc(v.tip)}${kim(r)}${ataç(r)}</span><span class="m" style="text-align:right">${onayPill(r)} ${esc(v.bolum||'')}</span></button>`});
  el.innerHTML=`<div class="list">${h}</div>${L.length>f.n?`<button class="btn ghost more" id="mr">${L.length-f.n} kayıt daha</button>`:''}`;
  $('#mr')&&($('#mr').onclick=()=>{f.n+=200;V.gider();wire()})};
+
+V.onay=()=>{fab();const f=S.f.o||(S.f.o={q:'',d:'bek',n:80});const G=by('gider');const q=f.q.toLocaleLowerCase('tr');
+ const say=d=>G.filter(r=>d==='bek'?!r.onay:r.onay===d);const L=G.filter(r=>(f.d==='tum'||(f.d==='bek'?!r.onay:r.onay===f.d))&&(!q||`${r.veri.cari} ${r.veri.aciklama} ${r.veri.tip} ${r.sahip_ad} ${r.veri.bolum}`.toLocaleLowerCase('tr').includes(q)));
+ const B=say('bek');
+ M().innerHTML=head('Gider onayı','Ekibin girdiği giderleri kontrol et; onayla ya da sebebini yazıp reddet.',G.length?exBtn('xo'):'')+
+ `<div class="grid g4"><div class="card kpi"><div class="l">Onay bekleyen</div><div class="num" style="color:${B.length?'var(--warn)':'inherit'}">${B.length}</div><div class="s">${TL(B.reduce((s,r)=>s+gTot(r.veri),0))}</div></div>
+  <div class="card kpi"><div class="l">Onaylı</div><div class="num">${say('onaylandi').length}</div><div class="s">${TL(say('onaylandi').reduce((s,r)=>s+gTot(r.veri),0))}</div></div>
+  <div class="card kpi"><div class="l">Reddedilen</div><div class="num">${say('reddedildi').length}</div><div class="s">${TL(say('reddedildi').reduce((s,r)=>s+gTot(r.veri),0))}</div></div></div>`+
+ `<div class="filt"><input type="search" id="oq" placeholder="Ara…" value="${esc(f.q)}" aria-label="Ara"><div class="seg">${[['bek','Bekleyen'],['onaylandi','Onaylı'],['reddedildi','Reddedilen'],['tum','Tümü']].map(([k,l])=>`<button data-od="${k}" class="${f.d===k?'on':''}">${l}</button>`).join('')}</div><span class="note">${L.length} kayıt · ${TL(L.reduce((s,r)=>s+gTot(r.veri),0))}</span></div><div id="ol"></div>`;
+ $('#xo')&&($('#xo').onclick=()=>excelIndir('Gider onayı',L.map(r=>({Tarih:dTR(r.veri.tarih),'Dizi/bölüm':r.veri.bolum||'',Cari:r.veri.cari||'','Masraf kalemi':r.veri.tip||'',Açıklama:r.veri.aciklama||'','Toplam (KDV dahil)':onTL(gTot(r.veri)),Onay:r.onay==='onaylandi'?'Onaylı':r.onay==='reddedildi'?'Reddedildi':'Bekliyor',Onaylayan:r.onaylayan||'','Ret sebebi':r.onay_not||'',Fotoğraf:r.dosya||0,Giren:r.sahip_ad||''}))));
+ $('#oq').oninput=e=>{f.q=e.target.value;V.onay();wire();const i=$('#oq');i.focus();i.setSelectionRange(i.value.length,i.value.length)};
+ document.querySelectorAll('[data-od]').forEach(b=>b.onclick=()=>{f.d=b.dataset.od;f.n=80;V.onay();wire()});
+ if(!L.length){$('#ol').innerHTML=`<div class="card note" style="text-align:center;padding:28px">${f.d==='bek'?'Onay bekleyen gider yok 👌':'Kayıt yok.'}</div>`;return}
+ const srt=[...L].sort((a,b)=>(b.veri.tarih||'').localeCompare(a.veri.tarih||'')).slice(0,f.n);
+ $('#ol').innerHTML=`<div class="list">${srt.map(r=>{const v=r.veri;return`<div class="orow"><button class="it${r.onay==='reddedildi'?' red':''}" data-rec="${esc(r.id)}"><span class="t">${esc(v.aciklama||v.tip)}</span><span class="a">${TL(gTot(v))}</span><span class="m">${v.tarih?dTR(v.tarih)+' · ':''}${esc(v.cari||'—')} · ${esc(v.tip)} · ${esc(r.sahip_ad||'')}${ataç(r)}</span><span class="m" style="text-align:right">${onayPill(r)} ${esc(v.bolum||'')}</span></button>${!r.onay&&muh()?`<button class="btn sm oh" data-ok="${esc(r.id)}" title="Onayla" aria-label="Onayla">✓</button>`:''}</div>`}).join('')}</div>${L.length>f.n?`<button class="btn ghost more" id="omr">${L.length-f.n} kayıt daha</button>`:''}`;
+ $('#omr')&&($('#omr').onclick=()=>{f.n+=200;V.onay();wire()});
+ document.querySelectorAll('[data-ok]').forEach(b=>b.onclick=async e=>{e.stopPropagation();b.disabled=true;try{await DB.onayla(b.dataset.ok,'onaylandi','');toast('Onaylandı');reload()}catch(x){b.disabled=false;toast(x.message)}})};
 
 const avansKapanan=a=>by('gider').filter(r=>r.veri.avans===a.id&&r.onay!=='reddedildi').reduce((s,r)=>s+gTot(r.veri),0);
 const avansKalan=a=>(+a.veri.tutar||0)-avansKapanan(a);

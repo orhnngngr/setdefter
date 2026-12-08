@@ -21,7 +21,7 @@ const SCHEMA = [
 const GOC = ['ALTER TABLE kayitlar ADD COLUMN onay TEXT', 'ALTER TABLE kayitlar ADD COLUMN onaylayan TEXT', 'ALTER TABLE kayitlar ADD COLUMN onay_at TEXT', 'ALTER TABLE kayitlar ADD COLUMN onay_not TEXT'];
 async function gocler(db) {
   for (const g of GOC) { try { await db.prepare(g).run(); } catch (e) { /* sütun zaten var */ } }
-  await db.prepare("UPDATE kayitlar SET onay='onaylandi', onaylayan='Excel arşivi' WHERE sahip='excel' AND onay IS NULL").run();
+  await db.prepare("UPDATE kayitlar SET onay='onaylandi', onaylayan='Excel arşivi' WHERE (sahip='excel' OR sahip_ad='Excel arşivi') AND onay IS NULL").run();
 }
 let hazir = false;
 import TOHUM from './tohum.js';
@@ -106,6 +106,8 @@ export async function handle(request, env) {
     const need = async () => { const m = await me(); if (!m) throw new Hata('Oturum kapandı, tekrar giriş yap.', 401); return m; };
     const needAdmin = async () => { const m = await need(); if (m.rol !== 'yapim') throw new Hata('Bu işlem için admin yetkisi gerekli.', 403); return m; };
     const filmRol = async (m, f) => m.rol === 'yapim' ? 'yapim' : (await one('SELECT rol FROM uyeler WHERE film_id=? AND user_id=?', f, m.id))?.rol || null;
+    const muhMi = async (m, f) => String((await one('SELECT rol FROM uyeler WHERE film_id=? AND user_id=?', f, m.id))?.rol || '').split(',').includes('muhasebe');
+    const gorur = async (m, x) => x.sahip === m.id || (await filmRol(m, x.film_id)) === 'yapim' || (['gider', 'avans'].includes(x.tur) && await muhMi(m, x.film_id));
     const oturumAc = async (userId, data) => {
       const t = hex(crypto.getRandomValues(new Uint8Array(32)));
       await run('INSERT INTO oturumlar VALUES (?,?,?)', await sha(t), userId, Date.now() + 30 * 864e5);
@@ -181,7 +183,9 @@ export async function handle(request, env) {
         if (!r) return json([]);
         const rows = r === 'yapim'
           ? await all('SELECT k.*, (SELECT COUNT(*) FROM dosyalar d WHERE d.kayit_id=k.id) AS dosya FROM kayitlar k WHERE film_id=? ORDER BY created_at DESC', f)
-          : await all('SELECT k.*, (SELECT COUNT(*) FROM dosyalar d WHERE d.kayit_id=k.id) AS dosya FROM kayitlar k WHERE film_id=? AND sahip=? ORDER BY created_at DESC', f, m.id);
+          : String(r).split(',').includes('muhasebe')
+            ? await all("SELECT k.*, (SELECT COUNT(*) FROM dosyalar d WHERE d.kayit_id=k.id) AS dosya FROM kayitlar k WHERE film_id=? AND (sahip=? OR tur IN ('gider','avans')) ORDER BY created_at DESC", f, m.id)
+            : await all('SELECT k.*, (SELECT COUNT(*) FROM dosyalar d WHERE d.kayit_id=k.id) AS dosya FROM kayitlar k WHERE film_id=? AND sahip=? ORDER BY created_at DESC', f, m.id);
         return json(rows.map(rec));
       }
 
@@ -252,7 +256,7 @@ export async function handle(request, env) {
       case 'onayla': {
         const m = await need(), x = await one('SELECT * FROM kayitlar WHERE id=?', inp.id || '');
         if (!x) throw new Hata('Kayıt bulunamadı.', 404);
-        if ((await filmRol(m, x.film_id)) !== 'yapim') throw new Hata('Onay yetkisi sadece adminde.', 403);
+        if (x.tur !== 'gider' || !(await muhMi(m, x.film_id))) throw new Hata('Onay yetkisi sadece muhasebede.', 403);
         const d = ['onaylandi', 'reddedildi'].includes(inp.durum) ? inp.durum : null;
         await run('UPDATE kayitlar SET onay=?, onaylayan=?, onay_at=?, onay_not=? WHERE id=?', d, d ? m.ad : null, d ? now() : null, d ? String(inp.not || '').slice(0, 200) : null, x.id);
         return json({ ok: true });
@@ -273,13 +277,13 @@ export async function handle(request, env) {
 
       case 'dosyalar': {
         const m = await need(), x = await one('SELECT * FROM kayitlar WHERE id=?', inp.kayit_id || '');
-        if (!x || (x.sahip !== m.id && (await filmRol(m, x.film_id)) !== 'yapim')) return json([]);
+        if (!x || !(await gorur(m, x))) return json([]);
         return json(await all('SELECT id, mime, boyut, created_at FROM dosyalar WHERE kayit_id=? ORDER BY created_at', x.id));
       }
 
       case 'dosya': {
-        const m = await need(), d = await one('SELECT d.*, k.sahip AS ksahip, k.film_id AS kfilm FROM dosyalar d JOIN kayitlar k ON k.id=d.kayit_id WHERE d.id=?', inp.id || '');
-        if (!d || (d.ksahip !== m.id && (await filmRol(m, d.kfilm)) !== 'yapim')) throw new Hata('Bulunamadı.', 404);
+        const m = await need(), d = await one('SELECT d.*, k.sahip AS ksahip, k.film_id AS kfilm, k.tur AS ktur FROM dosyalar d JOIN kayitlar k ON k.id=d.kayit_id WHERE d.id=?', inp.id || '');
+        if (!d || !(await gorur(m, { sahip: d.ksahip, film_id: d.kfilm, tur: d.ktur }))) throw new Hata('Bulunamadı.', 404);
         const bin = Uint8Array.from(atob(d.data), (c) => c.charCodeAt(0));
         return new Response(bin, { headers: { 'Content-Type': d.mime, 'Cache-Control': 'private, max-age=86400' } });
       }
@@ -345,8 +349,8 @@ export async function handle(request, env) {
         const rows = kay.filter((r) => (YAZAR.yapim).includes(r.tur)).map((r) => ({
           id: uidRe.test(String(r.id || '')) ? String(r.id) : uid(), tur: r.tur,
           sahip_ad: String(r.sahip_ad || m.ad).slice(0, 80), veri: JSON.stringify(r.veri || {}), created_at: String(r.created_at || now()) }));
-        if (rows.length) await run(`INSERT OR IGNORE INTO kayitlar (id, film_id, tur, sahip, sahip_ad, rol, veri, created_at)
-          SELECT json_extract(value,'$.id'), ?, json_extract(value,'$.tur'), ?, json_extract(value,'$.sahip_ad'), 'yapim', json_extract(value,'$.veri'), json_extract(value,'$.created_at') FROM json_each(?)`, filmId, m.id, JSON.stringify(rows));
+        if (rows.length) await run(`INSERT OR IGNORE INTO kayitlar (id, film_id, tur, sahip, sahip_ad, rol, veri, created_at, onay, onaylayan)
+          SELECT json_extract(value,'$.id'), ?, json_extract(value,'$.tur'), ?, json_extract(value,'$.sahip_ad'), 'yapim', json_extract(value,'$.veri'), json_extract(value,'$.created_at'), 'onaylandi', 'Excel arşivi' FROM json_each(?)`, filmId, m.id, JSON.stringify(rows));
         return json({ ok: true, film_id: filmId, n: rows.length });
       }
 
