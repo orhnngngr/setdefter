@@ -118,6 +118,14 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .back{display:inline-flex;align-items:center;gap:6px;color:#b9b5ad;text-decoration:none;font-size:14px;min-height:40px}
 .fname{font-family:"Barlow Condensed";font-weight:700;font-size:20px;color:#f4f2ee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .plats{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}.plat{display:grid;gap:6px;text-decoration:none;color:inherit;padding:22px}.plat:hover{border-color:var(--rec)}.plat h2{font-size:34px}.plat p{margin:0;color:var(--mute);font-size:15px}.pi{font-size:28px;width:52px;height:52px;border-radius:14px;background:var(--con);display:grid;place-items:center;margin-bottom:6px}
+.bp{display:grid;gap:4px;position:relative}.bpl{font-size:13px;color:var(--mute);font-weight:500}
+.bpw{display:flex;gap:6px}.bpw input{flex:1;min-height:46px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:0 12px;font-size:16px;color:var(--ink)}
+.bpb{min-width:52px;min-height:46px;border:1px solid var(--line);background:var(--con);border-radius:10px;font-size:18px;cursor:pointer}
+.bpp{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px;display:grid;gap:6px;max-height:360px;overflow:auto}
+.bpr{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;border:0;background:var(--con);border-radius:8px;padding:0 12px;cursor:pointer;font-size:16px;font-weight:600}.bpr small{margin-left:auto;color:var(--mute);font-weight:500;font-size:13px}.bpr.on{background:var(--ink);color:var(--bg)}.bpr.on small{color:inherit;opacity:.7}
+.bpe,.bpt{display:flex;flex-wrap:wrap;gap:6px;padding:8px 2px}.bpe button,.bpt button{min-height:40px;min-width:64px;border:1px solid var(--line);background:var(--bg);border-radius:8px;cursor:pointer;font-size:14px;padding:0 10px}
+.bpe button.sel,.bpt button.sel{background:var(--rec);color:#fff;border-color:var(--rec)}.bpe .yeni{border-style:dashed;color:var(--mute)}
+.bpn{display:flex;gap:6px}.bpn input{flex:1;min-height:40px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 10px;font-size:16px;color:var(--ink)}.bpf{display:flex;justify-content:space-between;gap:6px}
 .fbar{display:flex;align-items:center;gap:10px;flex:1 0 100%}.tabs{flex-wrap:wrap}.tabs>div:last-child{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:1 0 100%}.tabs a.back{padding:0;border:0;font-size:14px}
 </style>
 <script>if(location.hostname.endsWith('github.io'))location.replace('https://setdefter.orhnngngr.workers.dev/'+location.hash)</script>
@@ -146,7 +154,7 @@ const BASLIK=[
 const KAT=["Ambulans","Ana Cast","Animasyon (CGI-VFX)","Araç Bakım","At Giderleri (yem vs.)","Bölüm Oyuncuları","Catering","Dekor Sarf","Demirbaş","Diğer Masraf","Ekip (Işık)","Ekip (Kamera)","Ekip (Kostüm)","Ekip (Makyaj)","Ekip (Reji)","Ekip (Sanat)","Ekip (Ses)","Ekip (Set)","Ekip Servis","Ekstra Araç Kira","Ekstra Ekipman","Ekstra Eleman (Set)","FGR Servisleri","HGS-Ulaşım","Işık Gideri","İletişim","Jenaratör","Kamera & Lens","Karavanlar","Kargo-Kurye","Kırtasiye","Konaklama","Kostüm Kiralama","Kostüm Sarf","Kuru Temizleme","Makyöz&Kuaför","Mekan","Nakliye","Otopark","Öngörülmeyen Giderler","Özel Efekt Giderleri","Sağlık","Sanat Aksesuar Alım","Sanat Aksesuar Kiralama","Set Kamyonu","Set Sarf","Seyahat","Stunt (Türk)","Taksi","Teknik Malzeme Kira","Teknik Sarf Alım","Veteriner","Vinç","Yakıt (Araç)","Yakıt (Enerji)","Yemek-Market"];
 const GRUP=['Marangoz','Taşımacılar','Prop','Sanat','Boyacı','Heykeltraş','Kostüm Tasarım'];
 const FORMS={
- gider:{ad:'Gider',f:[['tarih','Tarih','date',{def:'today'}],['bolum','Bölüm','text',{list:'bolum'}],['cari','Cari (kime ödendi)','text',{w:1,list:'cariad'}],['tip','Masraf kalemi','text',{w:1,req:1,list:'kat'}],['aciklama','Açıklama','text',{w:1}],['adet','Adet','number',{def:1}],['birim','Birim tutar (₺)','number',{req:1}],['kdv','KDV','select',{opts:[['0','%0'],['0.01','%1'],['0.1','%10'],['0.2','%20']],def:'0.2'}],['not','Not','text']],tot:v=>gTot(v)},
+ gider:{ad:'Gider',f:[['tarih','Tarih','date',{def:'today'}],['bolum','Dizi / film · bölüm','bolum',{list:'bolum',w:1}],['cari','Cari (kime ödendi)','text',{w:1,list:'cariad'}],['tip','Masraf kalemi','text',{w:1,req:1,list:'kat'}],['aciklama','Açıklama','text',{w:1}],['adet','Adet','number',{def:1}],['birim','Birim tutar (₺)','number',{req:1}],['kdv','KDV','select',{opts:[['0','%0'],['0.01','%1'],['0.1','%10'],['0.2','%20']],def:'0.2'}],['not','Not','text']],tot:v=>gTot(v)},
  personel:{ad:'Ekip üyesi',f:[['ad','Ad soyad','text',{w:1,req:1}],['durum','Durum','select',{opts:['AKTİF','PASİF']}],['bolum','Departman','text',{list:'grup'}],['sirket','Şirket','text'],['tel','Telefon','tel'],['giris','İşe giriş','date',{def:'today'}],['cikis','Çıkış','date'],['sebep','Çıkış sebebi','select',{opts:['','İstifa (Kendi)','İstifa (İbralaşma)','Proje bitti','İşveren feshi'],w:1}],['ck','','checks',{items:[['soz','Sözleşme'],['ibra','İbra'],['istifa','İstifa dilekçesi']]}],['not','Not','textarea',{w:1}]]},
  puantaj:{ad:'Haftalık puantaj',f:[['hafta','Hafta no','number',{req:1}],['tarih','Hafta başı','date',{def:'today'}],['grup','Grup','text',{list:'grup',req:1,w:1}],['sayi','Kişi sayısı','number'],['normal','Normal mesai (₺)','number',{req:1}],['fm','Fazla mesai (₺)','number',{def:0}],['not','Not','text',{w:1}]],tot:v=>(+v.normal||0)+(+v.fm||0)},
  cari:{ad:'Cari',f:[['ad','Cari adı','text',{w:1,req:1,list:'cariad'}],['kapsam','Kapsam','select',{opts:['Plato','Set']}],['tip','Tip','text',{ph:'Kereste, Kostüm…'}],['toplam','Toplam iş / fatura (₺)','number',{req:1}],['vade','Vade','date'],['not','Not','text',{w:1}]]},
@@ -406,22 +414,47 @@ function fields(F,v,lists){return F.f.map(([k,l,t,o={}])=>{const w=o.w?' class="
   if(t==='select')return `<label${w}>${l}<select name="${k}">${o.opts.map(x=>{const[a,b]=Array.isArray(x)?x:[x,x||'—'];return `<option value="${esc(a)}"${String(v[k]??'')===String(a)?' selected':''}>${esc(b)}</option>`}).join('')}</select></label>`;
   if(t==='checks')return `<div class="w ck">${o.items.map(([a,b])=>`<label><input type="checkbox" name="${a}"${v[a]?' checked':''}>${b}</label>`).join('')}</div>`;
   if(t==='textarea')return `<label${w}>${l}<textarea name="${k}">${val}</textarea></label>`;
+  if(t==='bolum')return `<div class="w bp"><span class="bpl">${l}</span><div class="bpw"><input name="${k}" value="${val}" autocomplete="off" autocapitalize="characters" placeholder="UBS:S1B12 yaz ya da oktan seç"><button type="button" class="bpb" aria-label="Listeden seç">▾</button></div><div class="bpp" hidden></div></div>`;
   if(t==='cari'){const C=by('cari');return `<label${w}>${l}<select name="${k}" required><option value="">Seç…</option>${C.map(c=>`<option value="${esc(c.id)}"${v[k]===c.id?' selected':''}>${esc(c.veri.ad)} · kalan ${TL(kalan(c))}</option>`).join('')}</select>${C.length?'':'<span class="err">Önce bir cari ekle</span>'}</label>`}
   return `<label${w}>${l}<input name="${k}" type="${t}" value="${val}"${t==='number'?' step="any" inputmode="decimal"':''}${o.list?` list="dl-${o.list}"`:''}${o.ph?` placeholder="${esc(o.ph)}"`:o.list?' placeholder="Yaz ya da listeden seç"':''}></label>`}).join('')+
   Object.entries(lists||{}).map(([k,a])=>`<datalist id="dl-${k}">${a.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`).join('')}
 const missing=(F,d)=>F.f.filter(([k,,,x={}])=>x.req&&(d[k]==null||d[k]==='')).map(([,l])=>l);
 
+/* ---- dizi/film › bölüm seçici ---- */
+const BRE=/^(.+?):S(\d+)B(\d+)$/i;
+function bolumGrupla(list){const G={},T=[];list.forEach(x=>{const m=String(x).match(BRE);if(m){const n=m[1].trim();(G[n]=G[n]||[]).push({v:x,s:+m[2],b:+m[3]})}else if(x)T.push(x)});
+ Object.values(G).forEach(a=>a.sort((p,q)=>p.s-q.s||p.b-q.b));return{G,T}}
+function bolumSecici(el,list){const inp=el.querySelector('input'),btn=el.querySelector('.bpb'),pn=el.querySelector('.bpp');let acik=null;
+ const sec=v=>{inp.value=v;pn.hidden=true;inp.dispatchEvent(new Event('input',{bubbles:true}))};
+ inp.addEventListener('blur',()=>{const m=inp.value.trim().match(BRE);if(!m)return;const n=m[1].trim(),ex=Object.keys(bolumGrupla(list).G).find(x=>x.toLocaleLowerCase('tr')===n.toLocaleLowerCase('tr'));inp.value=(ex||n)+':S'+(+m[2])+'B'+(+m[3])});
+ const cur=()=>{const m=inp.value.match(BRE);return m?m[1].trim():null};
+ const ciz=()=>{const{G,T}=bolumGrupla(list.concat(inp.value?[inp.value]:[]));const ad=Object.keys(G).sort(nat);if(acik==null)acik=cur()||(ad.length===1?ad[0]:null);
+  pn.innerHTML=ad.map(n=>{const E=[...new Map(G[n].map(e=>[e.v,e])).values()],ms=Math.max(...E.map(e=>e.s)),mb=Math.max(...E.filter(e=>e.s===ms).map(e=>e.b));const on=acik===n;
+   return `<div class="bpd"><button type="button" class="bpr${on?' on':''}" data-d="${esc(n)}"><b>${on?'▾':'▸'}</b><span>${esc(n)}</span><small>${E.length} bölüm</small></button>${on?`<div class="bpe">${E.map(e=>`<button type="button" data-v="${esc(e.v)}" class="${e.v===inp.value?'sel':''}">S${e.s} B${e.b}</button>`).join('')}
+    <button type="button" class="yeni" data-v="${esc(n)}:S${ms}B${mb+1}">+ S${ms} B${mb+1}</button><button type="button" class="yeni" data-v="${esc(n)}:S${ms+1}B1">+ Yeni sezon</button></div>`:''}</div>`}).join('')+
+   (T.length?`<div class="bpt">${T.map(x=>`<button type="button" data-v="${esc(x)}" class="${x===inp.value?'sel':''}">${esc(x)}</button>`).join('')}</div>`:'')+
+   `<div class="bpn"><input placeholder="Yeni dizi / film adı (ör. UBS)" maxlength="40"><button type="button" class="btn ghost sm" data-y="1">+ Ekle</button></div>
+   <div class="bpf"><button type="button" class="btn ghost sm" data-v="">Bölümsüz</button><button type="button" class="btn ghost sm" data-x="1">Kapat</button></div>`};
+ btn.onclick=()=>{pn.hidden=!pn.hidden;if(!pn.hidden){acik=null;ciz()}};
+ pn.onkeydown=e=>{if(e.key==='Enter'&&e.target.matches('.bpn input')){e.preventDefault();pn.querySelector('[data-y]').click()}};
+ pn.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.d!=null){acik=acik===b.dataset.d?'':b.dataset.d;return ciz()}
+  if(b.dataset.x)return pn.hidden=true;
+  if(b.dataset.y){const n=pn.querySelector('.bpn input').value.trim().replace(/:/g,'');if(!n)return;sec(n+':S1B1');return}
+  if(b.dataset.v!=null)sec(b.dataset.v)}}
+
 function form(tur,rec){const F=FORMS[tur],v={...(rec?.veri||{})};if(!rec)F.f.forEach(([k,,,o={}])=>{if(o.def!=null)v[k]=o.def==='today'?today():o.def});
  const op=t=>S.opts.filter(o=>o.tur===t).map(o=>o.deger);
  const lists={kat:uniq([...KAT,...op('kat'),...by('gider').map(r=>r.veri.tip),...by('butce').map(r=>r.veri.ad)]),bolum:uniq([...op('bolum'),...by('gider').map(r=>r.veri.bolum)]),cariad:uniq([...op('cariad'),...by('gider').map(r=>r.veri.cari),...by('cari').map(r=>r.veri.ad)]),grup:uniq([...GRUP,...op('grup'),...by('personel').map(r=>r.veri.bolum),...by('puantaj').map(r=>r.veri.grup)])};
  const mine=!VIEW&&(!rec||rec.sahip===S.me.id||isY());
- sheet(rec?esc(F.ad)+' kaydı':'Yeni '+esc(F.ad.toLocaleLowerCase('tr')),fields(F,v,lists)+(F.tot?`<div class="tot"><small>${tur==='gider'?'Toplam (KDV dahil)':'Toplam'}</small><span class="num" id="ft">0 ₺</span></div>`:''),
+ const fm=sheet(rec?esc(F.ad)+' kaydı':'Yeni '+esc(F.ad.toLocaleLowerCase('tr')),fields(F,v,lists)+(F.tot?`<div class="tot"><small>${tur==='gider'?'Toplam (KDV dahil)':'Toplam'}</small><span class="num" id="ft">0 ₺</span></div>`:''),
   {sub:rec&&rec.sahip!==S.me.id?`Giren: ${esc(rec.sahip_ad)} · ${dTR(rec.created_at)}`:'',canSave:mine,tot:F.tot,
    onDel:rec&&mine?async()=>{await DB.remove(rec.id);reload()}:null,
    onSave:async d=>{const m=missing(F,d);if(m.length){$('#fe').textContent='Eksik: '+m.join(', ');return false}
     rec?await DB.update(rec.id,d):await DB.add(S.film.id,tur,d);
     for(const[k,,,x={}]of F.f)if(x.list&&d[k]&&!lists[x.list].includes(d[k]))try{await DB.addOpt(x.list,d[k])}catch(e){}
-    S.opts=await DB.opts();reload()}})}
+    S.opts=await DB.opts();reload()}});
+ fm.querySelectorAll('.bp').forEach(el=>bolumSecici(el,lists.bolum))}
 
 function filmForm(f){const F=FORMS.film;const v=f?{...f}:{tur:'Dizi',durum:'Hazırlık',baslangic:today()};
  sheet(f?esc(f.ad):'Yeni film',fields(F,v),{sub:f?'':'Filmi açtıktan sonra içine girip “Film ekibi” sekmesinden kişileri ekle.',
@@ -476,7 +509,7 @@ V.gider=()=>{fab('gider','Gider gir');const f=S.f.g||(S.f.g={q:'',b:'',mode:'lis
  `<div class="grid g4"><div class="card kpi"><div class="l">Toplam (KDV dahil)</div><div class="num">${TLk(G.reduce((s,r)=>s+gTot(r.veri),0))}</div><div class="s">${G.length} kayıt</div></div>
   <div class="card kpi"><div class="l">Bu ay</div><div class="num">${TLk(G.filter(r=>(r.veri.tarih||'').startsWith(ay)).reduce((s,r)=>s+gTot(r.veri),0))}</div></div>
   <div class="card kpi"><div class="l">Bugün</div><div class="num">${TLk(G.filter(r=>r.veri.tarih===today()).reduce((s,r)=>s+gTot(r.veri),0))}</div></div></div>`+
- (G.length?`<div class="filt"><input type="search" id="q" placeholder="Ara…" value="${esc(f.q)}" aria-label="Ara"><select id="fb" aria-label="Bölüm"><option value="">Tüm bölümler</option>${uniq(G.map(r=>r.veri.bolum)).map(b=>`<option${b===f.b?' selected':''}>${esc(b)}</option>`).join('')}</select>
+ (G.length?`<div class="filt"><input type="search" id="q" placeholder="Ara…" value="${esc(f.q)}" aria-label="Ara"><select id="fb" aria-label="Bölüm"><option value="">Tüm bölümler</option>${(()=>{const{G:BG,T}=bolumGrupla(uniq(G.map(r=>r.veri.bolum)));return Object.keys(BG).sort(nat).map(n=>`<optgroup label="${esc(n)}">${BG[n].map(e=>`<option value="${esc(e.v)}"${e.v===f.b?' selected':''}>${esc(n)} · S${e.s} B${e.b}</option>`).join('')}</optgroup>`).join('')+T.map(b=>`<option${b===f.b?' selected':''}>${esc(b)}</option>`).join('')})()}</select>
  ${isY()?`<div class="seg"><button data-m="liste" class="${f.mode==='liste'?'on':''}">Liste</button><button data-m="tablo" class="${f.mode==='tablo'?'on':''}">Bölüm × Kalem</button></div>`:''}<span class="note">${L.length} kayıt · ${TL(L.reduce((s,r)=>s+gTot(r.veri),0))}</span></div><div id="gl"></div>`
  :emptyC('İlk gideri gir','Fiş, fatura, avans… Tarih, bölüm ve kalemi yaz; toplamı KDV ile birlikte kendisi hesaplar.'));
  const el=$('#gl');if(!el)return;
